@@ -36,7 +36,7 @@ pi_estimate = 6.0 * inside.mean()
 # --- Interactive 3D scene: the Monte Carlo point cloud ----------------------
 scene_pts = pts[:4000]
 scene_inside = inside[:4000]
-inside_rgb, outside_rgb = [1.0, 1.0, 1.0], [0.404, 0.91, 0.976]
+inside_rgb, outside_rgb = [0.404, 0.91, 0.976], [0.294, 0.353, 0.42]
 colors = np.where(scene_inside[:, None], inside_rgb, outside_rgb)
 scene = {
     "type": "scene3d",
@@ -57,7 +57,7 @@ with open("scene.json", "w") as fh:
 fig1 = plt.figure(figsize=(6, 6))
 ax1 = fig1.add_subplot(111, projection="3d")
 smp, sin = pts[:3000], inside[:3000]
-ax1.scatter(smp[sin, 0], smp[sin, 1], smp[sin, 2], s=4, color="#f2662f", alpha=0.5, label="inside")
+ax1.scatter(smp[sin, 0], smp[sin, 1], smp[sin, 2], s=4, color="#2f4fd0", alpha=0.5, label="inside")
 ax1.scatter(smp[~sin, 0], smp[~sin, 1], smp[~sin, 2], s=4, color="#22d3ee", alpha=0.25, label="outside")
 ax1.set_title("Monte Carlo estimate of pi (3D unit sphere)")
 ax1.legend(loc="upper left")

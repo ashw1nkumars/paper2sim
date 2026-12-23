@@ -64,7 +64,7 @@ Schema:
   "type": "scene3d",
   "title": "short label",
   "objects": [
-    {"kind": "points", "points": [[x,y,z], ...], "color": "#f2662f", "size": 0.02},
+    {"kind": "points", "points": [[x,y,z], ...], "color": "#67e8f9", "size": 0.02},
     {"kind": "line",   "points": [[x,y,z], ...], "color": "#22d3ee"}
   ]
 }
