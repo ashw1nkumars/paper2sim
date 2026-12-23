@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { submitPaper } from "../lib/api";
-
-type Mode = "arxiv" | "text" | "pdf";
+import { detectSource } from "../lib/source";
+import { IconArrow, IconClip, IconCross } from "./icons";
 
 const SAMPLE = `Title: A Monte Carlo estimate of pi
 
@@ -9,96 +9,161 @@ We claim that estimating pi by sampling random points in the unit square and
 counting those inside the quarter circle converges to the true value, with the
 absolute error shrinking at a rate proportional to 1/sqrt(N).`;
 
-export default function SubmitForm({ onSubmitted }: { onSubmitted: (id: string) => void }) {
-  const [mode, setMode] = useState<Mode>("arxiv");
-  const [arxiv, setArxiv] = useState("");
-  const [text, setText] = useState("");
+const EXAMPLES = [
+  { label: "1706.03762", note: "attention", value: "1706.03762" },
+  { label: "2010.11929", note: "vit", value: "2010.11929" },
+  { label: "sample claim", note: "pi by monte carlo", value: SAMPLE },
+];
+
+const KIND_LABEL = {
+  empty: "waiting for a source",
+  arxiv: "detected: arXiv id",
+  text: "detected: pasted text",
+  pdf: "detected: PDF upload",
+} as const;
+
+export default function SubmitForm({
+  onSubmitted,
+  prefill,
+}: {
+  onSubmitted: (id: string) => void;
+  prefill?: string;
+}) {
+  const [value, setValue] = useState(prefill ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const id = useId();
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  const kind = detectSource(value, file);
+  const canSubmit = !busy && kind !== "empty";
+
+  // Auto-grow the command line up to a cap, then scroll.
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+  }, [value]);
+
+  async function submit() {
+    if (!canSubmit) return;
     setBusy(true);
     setError(null);
     try {
       const payload =
-        mode === "arxiv"
-          ? { arxiv }
-          : mode === "text"
-            ? { text }
-            : { file };
+        kind === "pdf" ? { file } : kind === "arxiv" ? { arxiv: value.trim() } : { text: value };
       const { job_id } = await submitPaper(payload);
-      onSubmitted(job_id);
-      setArxiv("");
-      setText("");
+      setValue("");
       setFile(null);
+      onSubmitted(job_id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(
+        err instanceof TypeError ? "Could not reach the backend. Check that it is running." : err instanceof Error ? err.message : "Something went wrong",
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  const canSubmit =
-    !busy &&
-    ((mode === "arxiv" && arxiv.trim()) ||
-      (mode === "text" && text.trim()) ||
-      (mode === "pdf" && file));
-
   return (
-    <form className="card submit" onSubmit={handleSubmit}>
-      <h2>Submit a paper</h2>
-      <div className="tabs">
-        {(["arxiv", "text", "pdf"] as Mode[]).map((m) => (
+    <form
+      className="command"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <label className="eyebrow" htmlFor={id}>
+        Source
+      </label>
+      <div className={`prompt${error ? " has-error" : ""}`}>
+        <span className="prompt-glyph" aria-hidden="true">
+          &gt;
+        </span>
+        {file ? (
+          <div className="file-chip">
+            <span>{file.name}</span>
+            <button type="button" className="icon-btn" aria-label="Remove PDF" onClick={() => setFile(null)}>
+              <IconCross />
+            </button>
+          </div>
+        ) : (
+          <textarea
+            id={id}
+            ref={area}
+            rows={1}
+            value={value}
+            disabled={busy}
+            placeholder="arXiv id, URL, or paste the text"
+            aria-describedby={`${id}-hint`}
+            aria-invalid={error ? true : undefined}
+            spellCheck={false}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void submit();
+              }
+            }}
+          />
+        )}
+        <input
+          ref={picker}
+          type="file"
+          accept="application/pdf"
+          hidden
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Attach a PDF"
+          disabled={busy}
+          onClick={() => picker.current?.click()}
+        >
+          <IconClip />
+        </button>
+      </div>
+      <p className="hint" id={`${id}-hint`} aria-live="polite">
+        {error ? <span className="field-error">{error}</span> : KIND_LABEL[kind]}
+      </p>
+
+      <div className="chips" role="group" aria-label="Examples">
+        <span className="chips-label">try</span>
+        {EXAMPLES.map((ex) => (
           <button
             type="button"
-            key={m}
-            className={mode === m ? "tab active" : "tab"}
-            onClick={() => setMode(m)}
+            key={ex.label}
+            className="chip"
+            disabled={busy}
+            title={ex.note}
+            onClick={() => {
+              setFile(null);
+              setValue(ex.value);
+              area.current?.focus();
+            }}
           >
-            {m === "arxiv" ? "arXiv" : m === "text" ? "Paste text" : "Upload PDF"}
+            {ex.label}
           </button>
         ))}
       </div>
 
-      {mode === "arxiv" && (
-        <input
-          className="field"
-          placeholder="arXiv id or URL, e.g. 1706.03762"
-          value={arxiv}
-          onChange={(e) => setArxiv(e.target.value)}
-        />
-      )}
-
-      {mode === "text" && (
-        <>
-          <textarea
-            className="field"
-            rows={7}
-            placeholder="Paste an abstract or the statement of a claim…"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <button type="button" className="link" onClick={() => setText(SAMPLE)}>
-            Use a sample claim
-          </button>
-        </>
-      )}
-
-      {mode === "pdf" && (
-        <input
-          className="field"
-          type="file"
-          accept="application/pdf"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        />
-      )}
-
-      {error && <p className="error">{error}</p>}
-
-      <button className="primary" disabled={!canSubmit} type="submit">
-        {busy ? "Submitting…" : "Prove it →"}
+      <button className="btn btn-paper" type="submit" disabled={!canSubmit} aria-busy={busy}>
+        {busy ? (
+          <>
+            <span className="spinner" aria-hidden="true" /> Submitting
+          </>
+        ) : (
+          <>
+            Simulate <IconArrow />
+          </>
+        )}
       </button>
     </form>
   );
