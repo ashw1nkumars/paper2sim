@@ -71,7 +71,7 @@ export default function Pipeline({
       const start = marks.start[i] ?? (job ? Date.parse(job.updated_at) : NaN);
       return Number.isFinite(start) ? fmtDuration((now - start) / 1000) : "";
     }
-    if (STAGES[i].key === "run" && job?.execution) return fmtDuration(job.execution.duration_seconds);
+    if (STAGES[i].key === "run" && job?.execution && job.execution.duration_seconds > 0) return fmtDuration(job.execution.duration_seconds);
     if (st === "done" && marks.start[i] !== undefined && marks.end[i] !== undefined)
       return fmtDuration(((marks.end[i] as number) - (marks.start[i] as number)) / 1000);
     return "";

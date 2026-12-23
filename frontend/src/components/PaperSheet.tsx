@@ -61,7 +61,7 @@ export default function PaperSheet({ job }: { job: Job }) {
           </dd>
         </div>
         <div>
-          <dt>model</dt>
+          <dt>provider</dt>
           <dd>{job.llm_provider || "unknown"}</dd>
         </div>
         <div>

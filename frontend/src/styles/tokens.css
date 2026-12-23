@@ -41,6 +41,9 @@
   --paper-field: rgba(255, 255, 255, 0.38);
   --lab-wash: rgba(255, 255, 255, 0.035);
 
+  /* white plate behind figures (generated plots have white backgrounds) */
+  --plate: #ffffff;
+
   /* verdict stamp */
   --stamp-supported: #1f8a4c;
   --stamp-refuted: #c0392b;
