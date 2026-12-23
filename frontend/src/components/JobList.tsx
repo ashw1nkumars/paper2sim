@@ -8,7 +8,7 @@ type Load = "loading" | "ok" | "offline";
 function duration(job: Job, now: number): string {
   const start = Date.parse(job.created_at);
   const end = isTerminal(job) ? Date.parse(job.updated_at) : now;
-  return Number.isFinite(start) ? fmtDuration((end - start) / 1000) : "";
+  return Number.isFinite(start) && Number.isFinite(end) ? fmtDuration((end - start) / 1000) : "-";
 }
 
 function verdictCell(job: Job) {

@@ -828,16 +828,15 @@ button:disabled {
 
 .figure a {
   display: block;
-  padding: var(--s-2);
+  padding: var(--s-3);
   border: 1px solid var(--rule);
-  background: var(--paper-bg);
+  background: var(--plate);
 }
 
 .figure img {
   display: block;
   width: 100%;
   height: auto;
-  mix-blend-mode: multiply;
 }
 
 .figure figcaption {

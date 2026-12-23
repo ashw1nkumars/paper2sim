@@ -90,7 +90,7 @@ function Log({ job }: { job: Job }) {
   return (
     <CodeView
       lines={lines}
-      title={`sandbox  /  attempt ${ex.attempt}  /  ${status}  /  ${ex.duration_seconds.toFixed(1)}s`}
+      title={`sandbox  /  attempt ${ex.attempt}  /  ${status}${ex.duration_seconds > 0 ? `  /  ${ex.duration_seconds.toFixed(1)}s` : ""}`}
       copyText={[ex.stdout, ex.stderr].filter(Boolean).join("\n")}
       label="Sandbox output"
     />
@@ -106,7 +106,7 @@ export default function Lab({ job }: { job: Job | null }) {
     { id: "result", label: "Result", enabled: true },
     { id: "3d", label: "3D", enabled: !!scene },
     { id: "code", label: "Code", enabled: !!job?.code },
-    { id: "log", label: "Log", enabled: !!job?.execution },
+    { id: "log", label: "Log", enabled: !!(job?.execution?.stdout || job?.execution?.stderr) },
   ];
   const active = tabs.find((t) => t.id === tab && t.enabled) ? tab : "result";
 
