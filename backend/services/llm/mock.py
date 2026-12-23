@@ -36,7 +36,7 @@ pi_estimate = 6.0 * inside.mean()
 # --- Interactive 3D scene: the Monte Carlo point cloud ----------------------
 scene_pts = pts[:4000]
 scene_inside = inside[:4000]
-inside_rgb, outside_rgb = [0.949, 0.4, 0.184], [0.133, 0.827, 0.933]
+inside_rgb, outside_rgb = [1.0, 1.0, 1.0], [0.404, 0.91, 0.976]
 colors = np.where(scene_inside[:, None], inside_rgb, outside_rgb)
 scene = {
     "type": "scene3d",
