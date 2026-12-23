@@ -109,7 +109,7 @@ Figures the pipeline generated and ran entirely on its own:
 
 When a simulation has natural 3D structure, paper2sim renders it as a **live scene** you can **drag to rotate, scroll to zoom, and right-drag to pan**. The renderer is a fixed [three.js viewer](frontend/src/components/Scene3D.tsx) in the frontend (**no LLM**): the simulation just writes a small `scene.json` (points, lines, or trajectories) and the viewer does the rest.
 
-The 3D tab shows the scene full-bleed with a small HUD; the screenshot is a fixture run. A real run of **"Black hole shadow and wandering null geodesics"** (arXiv [2107.06551](https://arxiv.org/abs/2107.06551)) integrated photon geodesics around a Schwarzschild black hole and rendered them the same way.
+The 3D tab shows the scene full-bleed with a small HUD; the screenshot is the offline mock provider's own output. A real run of **"Black hole shadow and wandering null geodesics"** (arXiv [2107.06551](https://arxiv.org/abs/2107.06551)) integrated photon geodesics around a Schwarzschild black hole and rendered them the same way.
 
 <div align="center">
   <img src="docs/img/3d-desktop.png" alt="The 3D tab of a finished run: a point cloud in the full-width viewer next to the paper sheet" width="880" />
@@ -421,6 +421,8 @@ Source map:
 - [`api.ts`](frontend/src/lib/api.ts) - a typed client using same-origin `/api` URLs; [`pipeline.ts`](frontend/src/lib/pipeline.ts) maps a job record to stage states.
 - [`tokens.css`](frontend/src/styles/tokens.css) - every color, space, radius and type size. Fonts are Geist and Geist Mono, self-hosted from the `geist` package.
 
+The `start` ledger rows, `result-supported` and `result-inconclusive` show recorded runs (real figures; the claim text comes from the recorded run screenshots), `3d` is the offline mock provider's real output, and `running`, `failed` and the other states are sample data with placeholder titles; fields the record lacks, such as start time and duration, show a dash.
+
 The backend does not record which stage failed, so the UI infers it from what the worker saved (no claim: extract, no code: write, no clean run: sandbox).
 
 State is kept simple: `App` **polls** `GET /api/jobs` every 3s and the selected job every 1.5s until it reaches a terminal status. In production, nginx ([`nginx.conf`](frontend/nginx.conf)) serves the static build and proxies `/api` to the backend, so there is no CORS in the deployed setup; during `npm run dev`, Vite proxies `/api` to `:8000`.
@@ -455,7 +457,7 @@ npm install
 npm run dev                     # proxies /api to http://localhost:8000
 ```
 
-**Regenerate the UI screenshots (no backend needed):** [`frontend/e2e`](frontend/e2e) stubs every `/api` call with fixture jobs and placeholder figures (`python3 make_figures.py` rebuilds the figures).
+**Regenerate the UI screenshots (no backend needed):** [`frontend/e2e`](frontend/e2e) stubs every `/api` call with fixture jobs built from the recorded runs, the mock provider's real output (`python3 make_mock_run.py` rebuilds it) and a few sample states.
 
 ```bash
 cd frontend && npm run dev &    # note the port Vite prints
