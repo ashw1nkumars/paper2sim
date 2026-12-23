@@ -13,11 +13,11 @@
 [![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
-[![Open Source](https://img.shields.io/badge/Open%20Source-%E2%9D%A4-ff6b35.svg)](#contributing)
+[![Open Source](https://img.shields.io/badge/Open%20Source-%E2%9D%A4-2f4fd0.svg)](#contributing)
 
 <em>Paste an abstract, drop a PDF, or point it at an arXiv id. paper2sim extracts the central testable claim, generates a self-contained Python experiment, runs it in a sandbox, and shows you the plots, the animation, and a verdict.</em>
 
-<img src="docs/demo.gif" alt="paper2sim demo" width="820" />
+<img src="docs/img/result-supported-desktop.png" alt="paper2sim: a paper sheet with the extracted claim and a SUPPORTED stamp on the left, the pipeline and figures on the right" width="880" />
 
 </div>
 
@@ -77,7 +77,7 @@ Here is an animation the pipeline generated and ran, entirely on its own - a Mon
 
 ## Real runs across math, CS, and physics
 
-Three real runs, one per domain, driven live through the UI using **free** LLM providers ([Google Gemini 3.6 Flash](backend/services/llm/google.py) and [OpenRouter / DeepSeek](backend/services/llm/openrouter.py)). Each paper's central claim was extracted from its arXiv abstract, turned into a Python simulation, executed in the sandbox, and rendered with a verdict.
+Three real runs, one per domain, driven live through the web app using **free** LLM providers ([Google Gemini 3.6 Flash](backend/services/llm/google.py) and [OpenRouter / DeepSeek](backend/services/llm/openrouter.py)). Each paper's central claim was extracted from its arXiv abstract, turned into a Python simulation, executed in the sandbox, and rendered with a verdict.
 
 | Domain | Paper | Provider · model | Verdict |
 |--------|-------|------------------|---------|
@@ -100,14 +100,6 @@ Figures the pipeline generated and ran entirely on its own:
 </tr>
 </table>
 
-<details>
-<summary><b>Full run screenshots</b> (claim, plan, figures, and conclusion for each)</summary>
-
-![Physics run](docs/runs/ui_physics.jpeg)
-![Math run](docs/runs/ui_math.jpeg)
-![CS run](docs/runs/ui_cs.jpeg)
-
-</details>
 
 > These are honest, unedited results. The verdict reflects what a short, abstract-only simulation can actually establish. The physics run, for instance, measured a positive maximal Lyapunov exponent (~1.34) with gravity and ~0 without, matching the paper, yet self-reported `inconclusive` because a single run cannot cover every initial condition.
 
@@ -117,10 +109,10 @@ Figures the pipeline generated and ran entirely on its own:
 
 When a simulation has natural 3D structure, paper2sim renders it as a **live scene** you can **drag to rotate, scroll to zoom, and right-drag to pan**. The renderer is a fixed [three.js viewer](frontend/src/components/Scene3D.tsx) in the frontend (**no LLM**): the simulation just writes a small `scene.json` (points, lines, or trajectories) and the viewer does the rest.
 
-Below is the real run of **"Black hole shadow and wandering null geodesics"** (arXiv [2107.06551](https://arxiv.org/abs/2107.06551)): the pipeline integrated photon geodesics winding around a Schwarzschild black hole and rendered them interactively.
+The 3D tab shows the scene full-bleed with a small HUD; the screenshot is a fixture run. A real run of **"Black hole shadow and wandering null geodesics"** (arXiv [2107.06551](https://arxiv.org/abs/2107.06551)) integrated photon geodesics around a Schwarzschild black hole and rendered them the same way.
 
 <div align="center">
-  <img src="docs/3d_blackhole.gif" alt="Interactive 3D: wandering null geodesics around a black hole" width="740" />
+  <img src="docs/img/3d-desktop.png" alt="The 3D tab of a finished run: a point cloud in the full-width viewer next to the paper sheet" width="880" />
 </div>
 
 The offline **mock** provider also emits a 3D scene (a Monte-Carlo point cloud of the unit sphere), so `docker compose up` gives you an interactive 3D result with **no API key and no LLM at all**.
@@ -405,12 +397,31 @@ All settings have working defaults ([`core/config.py`](backend/core/config.py); 
 
 ## Frontend
 
-A single-page React + Vite + TypeScript app ([`frontend/src`](frontend/src)):
+A single-page React + Vite + TypeScript app ([`frontend/src`](frontend/src)). The design idea is a paper going in and an experiment coming out: a light **paper sheet** on the left, a dark **lab** on the right, joined by a four-stage pipeline.
 
-- [`SubmitForm`](frontend/src/components/SubmitForm.tsx) - tabbed input (arXiv / paste / PDF) with a one-click sample claim.
-- [`JobList`](frontend/src/components/JobList.tsx) - recent runs with status badges.
-- [`JobDetail`](frontend/src/components/JobDetail.tsx) - a live stage stepper, the extracted claim/plan, the generated figures gallery, the plain-language conclusion, and collapsible views of the generated code and stdout/stderr.
-- [`api.ts`](frontend/src/lib/api.ts) - a typed client using same-origin `/api` URLs.
+<div align="center">
+  <img src="docs/img/start-desktop.png" alt="Start screen: a command-style input on the paper sheet and the runs ledger in the lab" width="880" />
+</div>
+
+- **Start screen** - the paper sheet is a single command-style input (`arXiv id, URL, or paste the text`, with a paperclip for PDFs, three example chips and a `Simulate` button). The lab shows the runs ledger (status, paper, verdict, duration).
+- **Paper sheet** - the title, the extracted claim in quotation rules, source / model / start time, and a rubber-stamp verdict (`SUPPORTED`, `REFUTED` or `INCONCLUSIVE`) that lands when the run finishes.
+- **Pipeline** - `extract claim`, `write simulation`, `run in sandbox`, `verdict`. The active stage shows a canvas "thinking orb"; a failed stage shows the reason and a `Try again` button.
+- **Lab tabs** - `Result` (figures with captions and the conclusion), `3D` (the three.js viewer), `Code` (line numbers and a copy button), `Log` (sandbox output).
+- **Mobile** - under 900 px the sheet stacks above the lab, the pipeline becomes a vertical list and the 3D viewer gets a 4:3 box.
+
+| Running | Failed |
+|---------|--------|
+| <img src="docs/img/running-desktop.png" alt="A run in progress at the sandbox stage" /> | <img src="docs/img/failed-desktop.png" alt="A run that failed at write simulation" /> |
+
+Source map:
+
+- [`App.tsx`](frontend/src/App.tsx) - hash routing (`#/` and `#/job/<id>`), polling, the offline banner.
+- [`SubmitForm`](frontend/src/components/SubmitForm.tsx) - the command input; it detects arXiv id vs pasted text vs PDF.
+- [`PaperSheet`](frontend/src/components/PaperSheet.tsx), [`Stamp`](frontend/src/components/Stamp.tsx), [`Pipeline`](frontend/src/components/Pipeline.tsx), [`ThinkingOrb`](frontend/src/components/ThinkingOrb.tsx), [`Lab`](frontend/src/components/Lab.tsx), [`JobList`](frontend/src/components/JobList.tsx) (the ledger), [`Scene3D`](frontend/src/components/Scene3D.tsx).
+- [`api.ts`](frontend/src/lib/api.ts) - a typed client using same-origin `/api` URLs; [`pipeline.ts`](frontend/src/lib/pipeline.ts) maps a job record to stage states.
+- [`tokens.css`](frontend/src/styles/tokens.css) - every color, space, radius and type size. Fonts are Geist and Geist Mono, self-hosted from the `geist` package.
+
+The backend does not record which stage failed, so the UI infers it from what the worker saved (no claim: extract, no code: write, no clean run: sandbox).
 
 State is kept simple: `App` **polls** `GET /api/jobs` every 3s and the selected job every 1.5s until it reaches a terminal status. In production, nginx ([`nginx.conf`](frontend/nginx.conf)) serves the static build and proxies `/api` to the backend, so there is no CORS in the deployed setup; during `npm run dev`, Vite proxies `/api` to `:8000`.
 
@@ -443,6 +454,16 @@ cd frontend
 npm install
 npm run dev                     # proxies /api to http://localhost:8000
 ```
+
+**Regenerate the UI screenshots (no backend needed):** [`frontend/e2e`](frontend/e2e) stubs every `/api` call with fixture jobs and placeholder figures (`python3 make_figures.py` rebuilds the figures).
+
+```bash
+cd frontend && npm run dev &    # note the port Vite prints
+npm i --no-save playwright-core && npx playwright-core install chromium
+node e2e/shots.mjs docs/img http://localhost:5173
+```
+
+The script also asserts the stamp word, the pipeline states, the tabs and that nothing scrolls horizontally at 390 px and 1440 px.
 
 A [`Makefile`](Makefile) wraps the common tasks: `make up`, `make down`, `make logs`, `make test`, `make lint`, `make fmt`, `make clean`.
 
@@ -496,11 +517,12 @@ paper2sim/
 ├── frontend/
 │   ├── src/
 │   │   ├── App.tsx · main.tsx
-│   │   ├── lib/api.ts        # typed API client + types
-│   │   ├── components/       # SubmitForm · JobList · JobDetail · Scene3D
-│   │   └── styles/app.css
+│   │   ├── lib/              # api client · pipeline stage logic · source detection
+│   │   ├── components/       # SubmitForm · PaperSheet · Pipeline · Stamp · Lab · JobList · Scene3D
+│   │   └── styles/           # tokens.css · app.css
+│   ├── e2e/                  # Playwright fixtures + screenshot script (API stubbed)
 │   └── Dockerfile · nginx.conf · vite.config.ts · package.json
-├── docs/                     # demo GIFs + generated + 3D artifacts
+├── docs/                     # UI screenshots (img/) + generated run artifacts
 ├── docker-compose.yml · Makefile · .env.example
 └── .github/workflows/ci.yml
 ```
