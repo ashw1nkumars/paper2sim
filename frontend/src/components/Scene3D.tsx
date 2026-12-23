@@ -3,6 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { Line, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { Scene3D as SceneData, Scene3DObject } from "../lib/api";
+import { cssVar } from "../lib/route";
 
 // Guard against invisible geometry: a near-black color on the dark background is
 // unreadable, so fall back to a bright accent when the requested color is too dark.
@@ -63,7 +64,7 @@ function PointsObject({
       size: (obj.size ?? 0.02) * 2,
       sizeAttenuation: true,
       vertexColors: hasColors,
-      color: hasColors ? new THREE.Color(0xffffff) : safeColor(obj.color, "#f2662f"),
+      color: hasColors ? new THREE.Color(0xffffff) : safeColor(obj.color, cssVar("--accent")),
     });
     return new THREE.Points(geom, material);
   }, [obj, center, scale]);
@@ -92,7 +93,7 @@ function LineObject({
       ),
     [obj, center, scale],
   );
-  return <Line points={pts} color={safeColor(obj.color, "#22d3ee")} lineWidth={1.5} />;
+  return <Line points={pts} color={safeColor(obj.color, cssVar("--accent"))} lineWidth={1.5} />;
 }
 
 function SceneContent({ scene }: { scene: SceneData }) {
@@ -101,7 +102,7 @@ function SceneContent({ scene }: { scene: SceneData }) {
     <>
       <ambientLight intensity={0.7} />
       <pointLight position={[5, 5, 5]} intensity={0.6} />
-      <gridHelper args={[6, 12, "#2a3342", "#1b2230"]} position={[0, -1.2, 0]} />
+      <gridHelper args={[6, 12, cssVar("--lab-grid-major"), cssVar("--lab-grid-minor")]} position={[0, -1.2, 0]} />
       {scene.objects.map((obj, i) =>
         obj.kind === "line" ? (
           <LineObject key={i} obj={obj} center={center} scale={scale} />
@@ -132,17 +133,31 @@ export default function Scene3D({ url }: { url: string }) {
     };
   }, [url]);
 
-  if (error) return <p className="muted">Could not load 3D scene ({error}).</p>;
-  if (!scene) return <p className="muted">Loading 3D scene…</p>;
+  if (error)
+    return (
+      <div className="scene3d scene3d-note">
+        <p className="lab-empty-title">3D scene unavailable</p>
+        <p>{error}</p>
+      </div>
+    );
+  if (!scene)
+    return (
+      <div className="scene3d scene3d-note" aria-busy="true">
+        <p className="lab-empty-title">Loading scene</p>
+      </div>
+    );
 
   return (
     <div className="scene3d">
-      <Canvas camera={{ position: [2.6, 1.8, 2.6], fov: 50 }} dpr={[1, 2]}>
-        <color attach="background" args={["#05070b"]} />
-        <SceneContent scene={scene} />
-      </Canvas>
-      <div className="scene3d-hint">drag to rotate · scroll to zoom · right-drag to pan</div>
-      {scene.title && <div className="scene3d-title">{scene.title}</div>}
+      {/* "demand" renders only when the camera moves, so an idle scene costs nothing. */}
+      <div className="scene3d-canvas">
+        <Canvas frameloop="demand" camera={{ position: [2.1, 1.5, 2.1], fov: 50 }} dpr={[1, 2]}>
+          <color attach="background" args={[cssVar("--lab-bg")]} />
+          <SceneContent scene={scene} />
+        </Canvas>
+      </div>
+      {scene.title && <div className="hud hud-top">{scene.title}</div>}
+      <div className="hud hud-bottom">drag to rotate / scroll to zoom</div>
     </div>
   );
 }
