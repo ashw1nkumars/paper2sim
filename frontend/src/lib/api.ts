@@ -62,6 +62,14 @@ export interface Job {
   summary: string;
 }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export const TERMINAL: JobStatus[] = ["completed", "failed"];
 
 export interface SubmitInput {
@@ -88,13 +96,13 @@ export async function submitPaper(input: SubmitInput): Promise<{ job_id: string 
 
 export async function listJobs(): Promise<Job[]> {
   const resp = await fetch("/api/jobs");
-  if (!resp.ok) throw new Error(`Failed to load jobs (${resp.status})`);
+  if (!resp.ok) throw new ApiError(`Failed to load jobs (${resp.status})`, resp.status);
   return resp.json();
 }
 
 export async function getJob(id: string): Promise<Job> {
   const resp = await fetch(`/api/jobs/${id}`);
-  if (!resp.ok) throw new Error(`Failed to load job (${resp.status})`);
+  if (!resp.ok) throw new ApiError(`Failed to load job (${resp.status})`, resp.status);
   return resp.json();
 }
 
