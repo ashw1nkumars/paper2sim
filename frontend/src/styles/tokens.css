@@ -1,0 +1,100 @@
+/* paper2sim design tokens. Every color, space, radius and type size lives here. */
+
+@font-face {
+  font-family: "Geist";
+  src: url("../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  /* lab (dark) */
+  --lab-bg: #0a0c0f;
+  --lab-surface: #101318;
+  --lab-hairline: rgba(255, 255, 255, 0.08);
+  --lab-hairline-strong: rgba(255, 255, 255, 0.16);
+  --lab-text: #e6ebf2;
+  --lab-muted: #8a93a0;
+  --lab-grid-major: #232a34;
+  --lab-grid-minor: #161b22;
+  --accent: #67e8f9;
+  --accent-tint: rgba(103, 232, 249, 0.07);
+  --accent-line: rgba(103, 232, 249, 0.4);
+  --lab-ok: #4cc38a;
+  --lab-bad: #f27d8a;
+
+  /* paper sheet */
+  --paper-bg: #ece7dc;
+  --paper-ink: #191919;
+  --paper-faint: #6b655a;
+  --paper-rule: rgba(0, 0, 0, 0.12);
+  --paper-blue: #2f4fd0;
+  --paper-blue-tint: rgba(47, 79, 208, 0.07);
+  --paper-rule-strong: rgba(0, 0, 0, 0.32);
+  --paper-field: rgba(255, 255, 255, 0.38);
+  --lab-wash: rgba(255, 255, 255, 0.035);
+
+  /* verdict stamp */
+  --stamp-supported: #1f8a4c;
+  --stamp-refuted: #c0392b;
+  --stamp-inconclusive: #6b655a;
+
+  /* type */
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-2xs: 0.6875rem;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.5rem;
+  --fs-2xl: 2.25rem;
+  --lh-tight: 1.2;
+  --lh-body: 1.6;
+  --track-caps: 0.08em;
+
+  /* spacing, 4px grid */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+
+  /* radii, shape and touch */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --hit: 44px;
+  --bar-h: 56px;
+  --banner-h: 52px;
+  --sheet-pad: var(--s-10);
+
+  /* motion */
+  --dur-fast: 150ms;
+  --dur-panel: 300ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* semantic aliases, re-pointed on the paper sheet */
+  --fg: var(--lab-text);
+  --muted: var(--lab-muted);
+  --rule: var(--lab-hairline);
+  --rule-strong: var(--lab-hairline-strong);
+  --focus: var(--accent);
+}
+
+@media (max-width: 899px) {
+  :root {
+    --sheet-pad: var(--s-6);
+  }
+}
