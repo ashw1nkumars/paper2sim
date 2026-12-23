@@ -52,10 +52,13 @@ function PointsObject({
     const hasColors = Array.isArray(obj.colors) && obj.colors.length === n;
     if (hasColors) {
       const colors = new Float32Array(n * 3);
+      // Scene colors are sRGB values; three.js expects linear vertex colors, so convert.
+      const c = new THREE.Color();
       for (let i = 0; i < n; i++) {
-        colors[i * 3] = obj.colors![i][0];
-        colors[i * 3 + 1] = obj.colors![i][1];
-        colors[i * 3 + 2] = obj.colors![i][2];
+        c.setRGB(obj.colors![i][0], obj.colors![i][1], obj.colors![i][2], THREE.SRGBColorSpace);
+        colors[i * 3] = c.r;
+        colors[i * 3 + 1] = c.g;
+        colors[i * 3 + 2] = c.b;
       }
       geom.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     }
