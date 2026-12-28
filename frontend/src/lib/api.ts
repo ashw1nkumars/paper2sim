@@ -146,14 +146,30 @@ export interface Scene3D {
   type: string;
   title?: string;
   objects: Scene3DObject[];
+  notes?: string[];
+}
+
+export interface SolidStats {
+  volume?: number | null;
+  surface_area?: number | null;
+  triangles?: number | null;
+  watertight?: boolean | null;
 }
 
 export interface Scene3DObject {
-  kind: "points" | "line";
+  kind: "points" | "line" | "solid";
   points: [number, number, number][];
   color?: string;
   colors?: [number, number, number][];
   size?: number;
+  // solid: meshed by the worker; glb is relative to the artifacts dir
+  glb?: string;
+  offset?: [number, number, number];
+  bounds?: { min: [number, number, number]; max: [number, number, number] };
+  opacity?: number;
+  label?: string;
+  error?: string;
+  stats?: SolidStats;
 }
 
 export type FigureKind = "input" | "process" | "model" | "output" | "data" | "check";

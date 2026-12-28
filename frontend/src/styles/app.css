@@ -1003,6 +1003,39 @@ button:disabled {
   bottom: var(--s-4);
 }
 
+.scene3d-legend {
+  position: absolute;
+  right: var(--s-4);
+  top: var(--s-4);
+  margin: 0;
+  padding: var(--s-1) var(--s-2);
+  list-style: none;
+  background: var(--lab-surface);
+  border: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--lab-muted);
+  pointer-events: none;
+  max-width: min(22rem, calc(100% - var(--s-8)));
+}
+
+.scene3d-legend strong {
+  color: var(--lab-text);
+  font-weight: 500;
+}
+
+.scene3d-legend .swatch {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: var(--s-1);
+  border: 1px solid var(--rule);
+}
+
+.scene3d-legend .is-error {
+  color: var(--lab-text);
+}
+
 /* ---------- ledger ---------- */
 
 .ledger {
