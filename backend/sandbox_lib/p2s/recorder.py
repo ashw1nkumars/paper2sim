@@ -7,11 +7,13 @@ import json
 import math
 from typing import Any
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 CHECKS_FILE = "checks.json"
 
 _measurements: list[dict[str, Any]] = []
 _controls: list[dict[str, Any]] = []
+_decisions: list[dict[str, str]] = []
+_deviations: list[dict[str, Any]] = []
 _final: dict[str, Any] = {"verdict": None, "explanation": ""}
 _finished = False
 
@@ -65,11 +67,27 @@ def control(name: str, measured: Any, known: Any, tol: Any, stderr: Any = None) 
     _controls.append(row)
 
 
+def decide(choice_id: str, choice: str, reason: str) -> None:
+    """Record the decision taken for an open choice (U1, U2, ...). Latest wins per id."""
+    row = {"id": str(choice_id), "choice": str(choice), "reason": str(reason)}
+    _decisions[:] = [d for d in _decisions if d["id"] != row["id"]]
+    _decisions.append(row)
+
+
+def deviation(text: str, reason: str, comparable: bool = False) -> None:
+    """Record a deliberate departure from the paper.
+
+    comparable=False means the affected numbers should not be compared with the paper."""
+    _deviations.append({"text": str(text), "reason": str(reason), "comparable": bool(comparable)})
+
+
 def snapshot() -> dict[str, Any]:
     return {
         "version": SCHEMA_VERSION,
         "measurements": list(_measurements),
         "controls": list(_controls),
+        "decisions": list(_decisions),
+        "deviations": list(_deviations),
         "verdict": _final["verdict"],
         "explanation": _final["explanation"],
     }
@@ -97,7 +115,7 @@ def finish(verdict: str, explanation: str = "") -> None:
 
 def _at_exit() -> None:
     # Partial measurements survive a script that never reached finish().
-    if not _finished and (_measurements or _controls):
+    if not _finished and (_measurements or _controls or _decisions or _deviations):
         _write()
 
 
@@ -106,6 +124,8 @@ def reset() -> None:
     global _finished
     _measurements.clear()
     _controls.clear()
+    _decisions.clear()
+    _deviations.clear()
     _final.update(verdict=None, explanation="")
     _finished = False
 
