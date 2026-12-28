@@ -1421,6 +1421,18 @@ button:disabled {
   max-width: 100%;
 }
 
+@media (max-width: 639px) {
+  /* Keep labels legible on a phone: scroll the figure instead of shrinking it. */
+  .method-card {
+    overflow-x: auto;
+  }
+
+  .method-img {
+    width: auto;
+    max-width: none;
+  }
+}
+
 .method-issues {
   list-style: none;
   padding: 0;

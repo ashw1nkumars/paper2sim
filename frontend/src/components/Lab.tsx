@@ -416,12 +416,14 @@ function Method({ job }: { job: Job }) {
         <h2 className="eyebrow" id="method-fig">
           Method
         </h2>
-        <div className="method-card">
-          <img
-            src={artifactUrl(job.figure)}
-            alt={`Method figure: ${reading.join(", ")}`}
-            className="method-img"
-          />
+        <div className="method-card" tabIndex={0} role="region" aria-label="Method figure">
+          <a href={artifactUrl(job.figure)} target="_blank" rel="noreferrer" title="Open the figure at full size">
+            <img
+              src={artifactUrl(job.figure)}
+              alt={`Method figure: ${reading.join(", ")}`}
+              className="method-img"
+            />
+          </a>
         </div>
         <p>
           <a className="repro-download" href={artifactUrl(job.figure)} download={`method-${job.id}.svg`}>
