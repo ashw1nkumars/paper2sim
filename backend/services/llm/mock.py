@@ -189,6 +189,32 @@ p2s.finish(
 )
 '''
 
+_FIGURE_JSON = """{
+  "direction": "LR",
+  "components": [
+    {"id": "c1", "label": "Random points in the unit square", "kind": "input", "group": "g1",
+     "quote": "sampling random points in the unit square"},
+    {"id": "c2", "label": "Test x^2 + y^2 <= 1", "kind": "process", "group": "g1",
+     "quote": "counting those inside the quarter circle"},
+    {"id": "c3", "label": "Fraction inside, times 4", "kind": "process", "group": "g1",
+     "quote": "estimating pi"},
+    {"id": "c4", "label": "Running estimate as N grows", "kind": "output", "group": null,
+     "quote": "converges to the true value"},
+    {"id": "c5", "label": "Error vs N on log-log axes", "kind": "data", "group": null,
+     "quote": "the absolute error"},
+    {"id": "c6", "label": "Fit slope, expect -0.5", "kind": "check", "group": null,
+     "quote": "a rate proportional to 1/sqrt(N)"}
+  ],
+  "relations": [
+    {"from": "c1", "to": "c2", "label": "each point"},
+    {"from": "c2", "to": "c3", "label": ""},
+    {"from": "c3", "to": "c4", "label": ""},
+    {"from": "c3", "to": "c5", "label": ""},
+    {"from": "c5", "to": "c6", "label": ""}
+  ],
+  "groups": [{"id": "g1", "label": "Monte Carlo estimator"}]
+}"""
+
 _SUMMARY = (
     "The simulation reconstructs the paper's claim from scratch: it scatters tens of "
     "thousands of random points inside a unit cube and counts how many fall within the "
@@ -210,6 +236,8 @@ class MockProvider:
             return _ANALYSIS_JSON
         if task in ("generate", "repair"):
             return f"```python\n{_SIMULATION_CODE}```"
+        if task == "figure":
+            return _FIGURE_JSON
         if task == "summarize":
             return _SUMMARY
         return _SUMMARY

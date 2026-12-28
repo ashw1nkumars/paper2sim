@@ -71,6 +71,37 @@ class Analysis(BaseModel):
     open_choices: list[OpenChoice] = Field(default_factory=list)
 
 
+FigureKind = Literal["input", "process", "model", "output", "data", "check"]
+
+
+class FigureComponent(BaseModel):
+    id: str = ""
+    label: str = ""
+    kind: FigureKind = "process"
+    group: str | None = None
+    quote: str = ""  # verbatim paper text this component comes from
+
+
+class FigureRelation(BaseModel):
+    source: str = ""
+    target: str = ""
+    label: str = ""
+
+
+class FigureGroup(BaseModel):
+    id: str = ""
+    label: str = ""
+
+
+class FigureSpec(BaseModel):
+    """The paper's method as boxes and arrows. The renderer draws it; the LLM never does."""
+
+    direction: Literal["LR", "TB"] = "LR"
+    components: list[FigureComponent] = Field(default_factory=list)
+    relations: list[FigureRelation] = Field(default_factory=list)
+    groups: list[FigureGroup] = Field(default_factory=list)
+
+
 class SpecIssue(BaseModel):
     severity: Literal["error", "warning"]
     check_id: str = ""
@@ -197,3 +228,6 @@ class JobRecord(BaseModel):
     judgement: Judgement | None = None
     reproduction: Reproduction | None = None
     summary: str = ""
+    figure_spec: FigureSpec | None = None
+    figure: str | None = None  # method figure path relative to artifacts_dir
+    figure_issues: list[str] = Field(default_factory=list)

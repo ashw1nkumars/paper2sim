@@ -8,7 +8,17 @@ import json
 import math
 import re
 
-from models.job import Analysis, Check, ExecutionResult, OpenChoice, ReportedNumber
+from models.job import (
+    Analysis,
+    Check,
+    ExecutionResult,
+    FigureComponent,
+    FigureGroup,
+    FigureRelation,
+    FigureSpec,
+    OpenChoice,
+    ReportedNumber,
+)
 
 _CODE_FENCE = re.compile(r"```(?:python)?\s*\n?(.*?)```", re.DOTALL)
 _CODE_FENCE_OPEN = re.compile(r"```(?:python)?\s*\n(.*)", re.DOTALL)
@@ -110,6 +120,60 @@ def parse_analysis(text: str) -> Analysis:
             pass
     # Fall back to using the raw text as the claim so the pipeline still proceeds.
     return Analysis(claim=text.strip()[:500])
+
+
+_FIGURE_KINDS = {"input", "process", "model", "output", "data", "check"}
+
+
+def _text(v: object) -> str:
+    return "" if v is None else str(v).strip()
+
+
+def _parse_component(raw: object, index: int) -> FigureComponent | None:
+    if not isinstance(raw, dict):
+        return None
+    kind = _text(raw.get("kind")).lower()
+    return FigureComponent(
+        id=_text(raw.get("id")) or f"c{index + 1}",
+        label=_text(raw.get("label")),
+        kind=kind if kind in _FIGURE_KINDS else "process",  # type: ignore[arg-type]
+        group=_text(raw.get("group")) or None,
+        quote=_text(raw.get("quote")),
+    )
+
+
+def _parse_relation(raw: object, _index: int) -> FigureRelation | None:
+    if not isinstance(raw, dict):
+        return None
+    return FigureRelation(
+        source=_text(raw.get("from")), target=_text(raw.get("to")), label=_text(raw.get("label"))
+    )
+
+
+def _parse_group(raw: object, index: int) -> FigureGroup | None:
+    if not isinstance(raw, dict):
+        return None
+    return FigureGroup(id=_text(raw.get("id")) or f"g{index + 1}", label=_text(raw.get("label")))
+
+
+def parse_figure(text: str) -> FigureSpec:
+    """Parse the figure task's JSON. Anything unusable yields an empty spec for the gate."""
+    match = _JSON_OBJECT.search(text)
+    if not match:
+        return FigureSpec()
+    try:
+        data = json.loads(match.group(0))
+        if not isinstance(data, dict):
+            return FigureSpec()
+        direction = _text(data.get("direction")).upper()
+        return FigureSpec(
+            direction="TB" if direction == "TB" else "LR",
+            components=_parse_list(data.get("components"), _parse_component),
+            relations=_parse_list(data.get("relations"), _parse_relation),
+            groups=_parse_list(data.get("groups"), _parse_group),
+        )
+    except (json.JSONDecodeError, TypeError, AttributeError, ValueError):
+        return FigureSpec()
 
 
 def claimed_verdict(execution: ExecutionResult | None) -> str:
