@@ -5,7 +5,7 @@
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
-import { jobs, allJobs, scene, readFigure, figureFiles, NOW } from "./fixtures.mjs";
+import { jobs, allJobs, scene, reproductionMd, readFigure, figureFiles, NOW } from "./fixtures.mjs";
 
 const require = createRequire((process.env.PW_DIR || process.cwd()) + "/");
 const { chromium } = require("playwright-core");
@@ -22,6 +22,9 @@ async function stub(page, { offline = false, empty = false, slowSubmit = false }
     const p = url.pathname;
     if (offline) return route.abort("connectionrefused");
     if (p === "/api/jobs") return route.fulfill({ json: empty ? [] : jobs });
+    if (p.endsWith("/reproduction.md")) {
+      return route.fulfill({ body: reproductionMd, contentType: "text/markdown; charset=utf-8" });
+    }
     const m = p.match(/^\/api\/jobs\/(.+)$/);
     if (m) {
       const job = allJobs.find((j) => j.id === m[1]);
@@ -33,7 +36,7 @@ async function stub(page, { offline = false, empty = false, slowSubmit = false }
     }
     const a = p.match(/^\/api\/artifacts\/(.+)$/);
     if (a) {
-      if (a[1].endsWith("scene.json")) return route.fulfill({ json: scene });
+      if (a[1].endsWith("scene.resolved.json")) return route.fulfill({ json: scene });
       if (figureFiles[a[1]]) return route.fulfill(readFigure(a[1]));
     }
     return route.fulfill({ status: 404, json: {} });
@@ -78,7 +81,44 @@ for (const size of Object.keys(SIZES)) {
   await shot(browser, "3d", size, "#/job/mock-run", {
     setup: async (p) => {
       await p.getByRole("tab", { name: "3D" }).click();
-      await p.waitForTimeout(1500);
+      await p.waitForTimeout(2500); // the GLB loads and meshes
+    },
+    after: async (p) => {
+      assert.match(await p.locator(".scene3d-legend").innerText(), /unit sphere octant[\s\S]*watertight/);
+    },
+  });
+  await shot(browser, "method", size, "#/job/mock-run", {
+    setup: (p) => p.getByRole("tab", { name: "Method" }).click(),
+    after: async (p) => {
+      assert.equal(await p.locator(".method-img").count(), 1);
+      assert.ok(await p.locator(".method-img").evaluate((el) => el.complete && el.naturalWidth > 0));
+      assert.ok(await p.getByRole("link", { name: "Download SVG" }).isVisible());
+    },
+  });
+  await shot(browser, "checks", size, "#/job/mock-run", {
+    setup: (p) => p.getByRole("tab", { name: "Checks" }).click(),
+    after: async (p) => {
+      assert.equal((await p.locator(".badge-verdict").innerText()).toLowerCase(), "supported");
+      assert.equal(await p.locator(".checks-claimed").count(), 0);
+      assert.equal(await p.locator(".checks-table tbody tr").count(), 3); // C1, C2 and one control
+    },
+  });
+  // Constructed example: the script claims "supported", the gate judges "refuted".
+  await shot(browser, "checks-claimed-vs-judged", size, "#/job/constructed-refuted", {
+    setup: (p) => p.getByRole("tab", { name: "Checks" }).click(),
+    after: async (p) => {
+      assert.equal(await p.locator(".stamp").innerText(), "REFUTED");
+      assert.match(await p.locator(".stamp-claim").innerText(), /script claimed: supported/);
+      assert.equal((await p.locator(".badge-verdict").innerText()).toLowerCase(), "refuted");
+      assert.match(await p.locator(".checks-claimed").innerText(), /script claimed: supported/);
+      assert.ok((await p.locator(".badge-fail").count()) >= 1);
+    },
+  });
+  await shot(browser, "reproduction", size, "#/job/mock-run", {
+    setup: (p) => p.getByRole("tab", { name: "Reproduction" }).click(),
+    after: async (p) => {
+      assert.match(await p.locator("#repro-table").textContent(), /Paper vs measured/);
+      assert.ok(await p.locator('a[href$="/reproduction.md"]').first().isVisible());
     },
   });
   await shot(browser, "code", size, "#/job/mock-run", {

@@ -1,0 +1,309 @@
+{
+  "id": "constructed-refuted",
+  "status": "completed",
+  "source_kind": "text",
+  "source_ref": "pasted.txt",
+  "title": "Pasted text",
+  "created_at": "2026-12-28T15:36:57.680333+00:00",
+  "updated_at": "2026-12-28T15:36:57.680333+00:00",
+  "llm_provider": "mock",
+  "error": null,
+  "paper_excerpt": "We claim that estimating pi by sampling random points in the unit square and counting those inside the quarter circle converges to the true value, with the absolute error shrinking at a rate proportional to 1/sqrt(N).",
+  "analysis": {
+    "claim": "Monte Carlo estimation of pi (here with a 3D variant of the paper's 2D setup) converges to the true value, with the error shrinking at a rate proportional to 1/sqrt(N) as the number of samples N grows.",
+    "why_it_matters": "This O(1/sqrt(N)) rate is the backbone of randomized numerical methods in physics, finance, and machine learning, and it holds regardless of the dimension of the problem.",
+    "simulation_plan": "Estimate pi by sampling N random points and measuring the fraction that land inside the unit ball (a 3D variant of the paper's quarter-circle setup). Measure the root-mean-square error over many independent replicates at log-spaced N, fit its decay on a log-log scale, and check that the exponent is close to -0.5 and that the estimate matches pi.",
+    "checks": [
+      {
+        "id": "C1",
+        "statement": "The RMS error of the estimate decays as N to the power -0.5.",
+        "quantity": "error_decay_exponent",
+        "kind": "equals",
+        "expected": -0.5,
+        "tolerance": 0.15,
+        "bounds": null,
+        "null_value": 0.0,
+        "quote": "the absolute error shrinking at a rate proportional to 1/sqrt(N)"
+      },
+      {
+        "id": "C2",
+        "statement": "The estimate converges to the true value of pi.",
+        "quantity": "pi_estimate",
+        "kind": "equals",
+        "expected": 3.14159,
+        "tolerance": 0.05,
+        "bounds": null,
+        "null_value": 3.3,
+        "quote": "converges to the true value"
+      }
+    ],
+    "control_hint": "Run the same sampling estimator on the 2D quarter circle, whose area pi/4 is known exactly.",
+    "reported_numbers": [
+      {
+        "id": "R1",
+        "quantity": "error_decay_exponent",
+        "value": -0.5,
+        "unit": "",
+        "tolerance": 0.1,
+        "where": "abstract",
+        "quote": "the absolute error shrinking at a rate proportional to 1/sqrt(N)"
+      }
+    ],
+    "open_choices": [
+      {
+        "id": "U1",
+        "question": "The sample size N is not stated.",
+        "quote": ""
+      },
+      {
+        "id": "U2",
+        "question": "The paper samples a 2D quarter circle; the dimension of the main estimator is left to the reproduction.",
+        "quote": "counting those inside the quarter circle"
+      }
+    ]
+  },
+  "spec_hash": "4f58c76aea05e7b5e286c5e4311275ce49d827292e67c0e86d0e1d804b2ae043",
+  "spec_frozen_at": "2026-12-28T15:36:57.696227+00:00",
+  "spec_issues": [],
+  "code": "import json\n\nimport numpy as np\nimport matplotlib\n\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom matplotlib.animation import FuncAnimation, PillowWriter\nfrom matplotlib.ticker import FuncFormatter, NullLocator\n\nimport p2s\n\nrng = np.random.default_rng(0)\nN = 100000\npts = rng.random((N, 3))\ninside = (pts ** 2).sum(axis=1) <= 1.0\n# The unit-cube octant (volume 1) contains the unit-sphere octant (volume pi/6).\npi_estimate, pi_se = p2s.mc_mean(6.0 * inside)\n\n# --- Interactive 3D scene: the Monte Carlo point cloud ----------------------\nscene_pts = pts[:4000]\nscene_inside = inside[:4000]\ninside_rgb, outside_rgb = [0.404, 0.91, 0.976], [0.294, 0.353, 0.42]\ncolors = np.where(scene_inside[:, None], inside_rgb, outside_rgb)\nscene = {\n    \"type\": \"scene3d\",\n    \"title\": \"Monte Carlo points: inside vs outside the unit sphere\",\n    \"objects\": [\n        {\n            \"kind\": \"points\",\n            \"points\": scene_pts.round(4).tolist(),\n            \"colors\": colors.round(3).tolist(),\n            \"size\": 0.02,\n        },\n        {\n            \"kind\": \"solid\",\n            \"v3d\": \"(sphere(r=1) |> at(0, 0, -1)) & (box(1, 1, 1) |> at(0.5, 0.5, 0))\",\n            \"center\": [0.5, 0.5, 0.5],\n            \"color\": \"#9ca3af\",\n            \"opacity\": 0.25,\n            \"label\": \"unit sphere octant\",\n        },\n    ],\n}\nwith open(\"scene.json\", \"w\") as fh:\n    json.dump(scene, fh)\n\n# --- Figure 1: 3D scatter (static) ------------------------------------------\nfig1 = plt.figure(figsize=(6, 6))\nax1 = fig1.add_subplot(111, projection=\"3d\")\nsmp, sin = pts[:3000], inside[:3000]\nax1.scatter(smp[sin, 0], smp[sin, 1], smp[sin, 2], s=4, color=\"#2f4fd0\", alpha=0.5, label=\"inside\")\nax1.scatter(smp[~sin, 0], smp[~sin, 1], smp[~sin, 2], s=4, color=\"#22d3ee\", alpha=0.25, label=\"outside\")\nax1.set_title(\"Monte Carlo estimate of pi (3D unit sphere)\")\nax1.legend(loc=\"upper left\")\nfig1.savefig(\"figure_1.png\", dpi=120, bbox_inches=\"tight\")\nplt.close(fig1)\n\n# --- Figure 2: animated convergence of one run to pi ------------------------\nns = np.unique(np.logspace(1, np.log10(N), 40).astype(int))\nrunning = np.array([6.0 * inside[:n].mean() for n in ns])\nfig2, ax2 = plt.subplots(figsize=(7, 4.5))\nax2.axhline(np.pi, color=\"#16a34a\", lw=2, ls=\"--\", label=\"true pi\")\nax2.set_xscale(\"log\")\n# Plain labels and no minor ticks: both are redrawn on every frame and dominated the runtime.\nax2.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f\"{v:,.0f}\"))\nax2.xaxis.set_minor_locator(NullLocator())\nax2.set_xlim(ns.min(), ns.max())\nax2.set_ylim(2.6, 3.7)\nax2.set_xlabel(\"number of samples (log scale)\")\nax2.set_ylabel(\"estimate of pi\")\nax2.set_title(\"Law of large numbers: the estimate converges to pi\")\n(line,) = ax2.plot([], [], color=\"#2563eb\", lw=2, marker=\"o\", ms=3, label=\"running estimate\")\nax2.legend(loc=\"upper right\")\n\n\ndef _update(i):\n    line.set_data(ns[: i + 1], running[: i + 1])\n    return (line,)\n\n\nanim = FuncAnimation(fig2, _update, frames=len(ns), interval=80, blit=True)\nanim.save(\"figure_2.gif\", writer=PillowWriter(fps=12), dpi=72)\nplt.close(fig2)\n\n# --- C1: RMS error over independent replicates at log-spaced N --------------\ngrid = np.unique(np.logspace(2, 4, 12).astype(int))\nreplicates = 300\nrmse = []\nfor n in grid:\n    errs = np.empty(replicates)\n    for r in range(replicates):\n        p = rng.random((n, 3))\n        errs[r] = 6.0 * ((p ** 2).sum(axis=1) <= 1.0).mean() - np.pi\n    rmse.append(float(np.sqrt(np.mean(errs ** 2))))\nrmse = np.array(rmse)\nslope, slope_se = p2s.fit_power_law(grid, rmse, n_boot=400, seed=1)\n\nfig3, ax3 = plt.subplots(figsize=(6.5, 4.5))\nax3.loglog(grid, rmse, \"o\", color=\"#2563eb\", label=\"RMS error (300 replicates)\")\nax3.loglog(grid, rmse[0] * (grid / grid[0]) ** -0.5, \"--\", color=\"#16a34a\", label=\"N^-0.5\")\nax3.set_xlabel(\"number of samples N\")\nax3.set_ylabel(\"RMS error of the pi estimate\")\nax3.set_title(f\"Fitted exponent {slope:.3f} +/- {slope_se:.3f}\")\nax3.legend()\nfig3.savefig(\"figure_3.png\", dpi=120, bbox_inches=\"tight\")\nplt.close(fig3)\n\n# --- Positive control: same estimator in 2D, known area pi/4 ---------------\nq = rng.random((N, 2))\nquarter = ((q ** 2).sum(axis=1) <= 1.0).astype(float)\nctrl, ctrl_se = p2s.mc_mean(quarter)\n\np2s.measure(\"error_decay_exponent\", slope, stderr=slope_se)\np2s.measure(\"pi_estimate\", pi_estimate, stderr=pi_se)\np2s.decide(\"U1\", \"N = 100000 samples\", \"large enough for an error bar well under the tolerance and fast in the sandbox\")\np2s.decide(\"U2\", \"3D unit ball, scaled to pi\", \"the main estimate uses the unit ball in 3D; the 2D quarter circle is the control\")\np2s.deviation(\n    \"3D unit-ball estimate of pi instead of the paper's 2D quarter circle\",\n    \"still a Monte Carlo estimate of pi with the same 1/sqrt(N) error rate\",\n    comparable=True,\n)\np2s.control(\"quarter_circle_area\", ctrl, known=np.pi / 4, tol=0.02, stderr=ctrl_se)\n\nprint(\"Samples:\", N)\nprint(\"Estimate of pi:\", round(pi_estimate, 5), \"+/-\", round(pi_se, 5))\nprint(\"Fitted error-decay exponent (theory = -0.5):\", round(slope, 3), \"+/-\", round(slope_se, 3))\nprint(\"Control, 2D quarter circle area:\", round(ctrl, 5), \"vs\", round(np.pi / 4, 5))\n\nclaim = abs(pi_estimate - np.pi) < 0.05 and abs(slope + 0.5) < 0.15\np2s.finish(\n    \"supported\" if claim else \"inconclusive\",\n    \"Monte Carlo integration converges to pi with error shrinking at the O(1/sqrt(N)) rate.\",\n)",
+  "execution": {
+    "returncode": 0,
+    "stdout": "Samples: 100000\nEstimate of pi: 3.14346 +/- 0.00948\nFitted error-decay exponent (theory = -0.5): -0.493 +/- 0.011\nControl, 2D quarter circle area: 0.78345 vs 0.7854\nRESULT_JSON: {\"metrics\": {\"error_decay_exponent\": -0.4925802977881562, \"pi_estimate\": 3.14346}, \"verdict\": \"supported\", \"explanation\": \"Monte Carlo integration converges to pi with error shrinking at the O(1/sqrt(N)) rate.\"}\n",
+    "stderr": "",
+    "duration_seconds": 12.721,
+    "artifacts": [
+      "mock-run/run_1/figure_1.png",
+      "mock-run/run_1/figure_3.png",
+      "mock-run/run_1/figure_2.gif"
+    ],
+    "scene": "mock-run/run_1/scene.resolved.json",
+    "result_json": {
+      "metrics": {
+        "error_decay_exponent": -0.4925802977881562,
+        "pi_estimate": 3.14346
+      },
+      "verdict": "supported",
+      "explanation": "Monte Carlo integration converges to pi with error shrinking at the O(1/sqrt(N)) rate."
+    },
+    "checks": {
+      "version": 2,
+      "measurements": [
+        {
+          "name": "error_decay_exponent",
+          "value": -0.02,
+          "stderr": 0.01,
+          "exact": false
+        },
+        {
+          "name": "pi_estimate",
+          "value": 3.4,
+          "stderr": 0.01,
+          "exact": false
+        }
+      ],
+      "controls": [
+        {
+          "name": "quarter_circle_area",
+          "measured": 0.78345,
+          "known": 0.7853981633974483,
+          "tol": 0.02,
+          "stderr": 0.0013025275201620145
+        }
+      ],
+      "decisions": [
+        {
+          "id": "U1",
+          "choice": "N = 100000 samples",
+          "reason": "large enough for an error bar well under the tolerance and fast in the sandbox"
+        },
+        {
+          "id": "U2",
+          "choice": "3D unit ball, scaled to pi",
+          "reason": "the main estimate uses the unit ball in 3D; the 2D quarter circle is the control"
+        }
+      ],
+      "deviations": [
+        {
+          "text": "3D unit-ball estimate of pi instead of the paper's 2D quarter circle",
+          "reason": "still a Monte Carlo estimate of pi with the same 1/sqrt(N) error rate",
+          "comparable": true
+        }
+      ],
+      "verdict": "supported",
+      "explanation": "Monte Carlo integration converges to pi with error shrinking at the O(1/sqrt(N)) rate."
+    },
+    "attempt": 1,
+    "timed_out": false
+  },
+  "verdict": "refuted",
+  "verdict_claimed": "supported",
+  "judgement": {
+    "verdict": "refuted",
+    "reasons": [
+      "C1 failed: measured -0.02 vs rule = -0.5 \u00b1 0.15",
+      "C2 failed: measured 3.4 vs rule = 3.14159 \u00b1 0.05"
+    ],
+    "rows": [
+      {
+        "id": "C1",
+        "statement": "The RMS error of the estimate decays as N to the power -0.5.",
+        "quantity": "error_decay_exponent",
+        "rule": "= -0.5 \u00b1 0.15",
+        "status": "fail",
+        "measured": -0.02,
+        "stderr": 0.01,
+        "flags": []
+      },
+      {
+        "id": "C2",
+        "statement": "The estimate converges to the true value of pi.",
+        "quantity": "pi_estimate",
+        "rule": "= 3.14159 \u00b1 0.05",
+        "status": "fail",
+        "measured": 3.4,
+        "stderr": 0.01,
+        "flags": []
+      }
+    ],
+    "controls": [
+      {
+        "name": "quarter_circle_area",
+        "measured": 0.78345,
+        "known": 0.7853981633974483,
+        "tol": 0.02,
+        "stderr": 0.0013025275201620145,
+        "passed": true,
+        "valid": true,
+        "flags": []
+      }
+    ]
+  },
+  "reproduction": {
+    "headline": "0 of 1 reported number reproduced (1 mismatch); all 2 open choices decided",
+    "rows": [
+      {
+        "id": "R1",
+        "quantity": "error_decay_exponent",
+        "unit": "",
+        "where": "abstract",
+        "paper_value": -0.5,
+        "tolerance": 0.1,
+        "default_tolerance": false,
+        "measured": -0.02,
+        "stderr": 0.01,
+        "diff": 0.48,
+        "rel_diff": 0.96,
+        "status": "mismatch",
+        "untraced": false,
+        "note": ""
+      }
+    ],
+    "choices": [
+      {
+        "id": "U1",
+        "question": "The sample size N is not stated.",
+        "decided": true,
+        "choice": "N = 100000 samples",
+        "reason": "large enough for an error bar well under the tolerance and fast in the sandbox"
+      },
+      {
+        "id": "U2",
+        "question": "The paper samples a 2D quarter circle; the dimension of the main estimator is left to the reproduction.",
+        "decided": true,
+        "choice": "3D unit ball, scaled to pi",
+        "reason": "the main estimate uses the unit ball in 3D; the 2D quarter circle is the control"
+      }
+    ],
+    "extra_decisions": [],
+    "deviations": [
+      {
+        "text": "3D unit-ball estimate of pi instead of the paper's 2D quarter circle",
+        "reason": "still a Monte Carlo estimate of pi with the same 1/sqrt(N) error rate",
+        "comparable": true
+      }
+    ]
+  },
+  "summary": "The simulation reconstructs the paper's claim from scratch: it scatters tens of thousands of random points inside a unit cube and counts how many fall within the unit sphere. That fraction, scaled to the sphere's volume, estimates pi to within a few thousandths, and the animated convergence plot shows the running estimate homing in on the true value as more samples arrive. You can rotate and zoom the 3D point cloud to see the sphere emerge. Fitting the shrinking error on a log-log scale recovers a slope near -0.5, exactly the O(1/sqrt(N)) rate the claim predicts. The evidence supports the claim.",
+  "figure_spec": {
+    "direction": "LR",
+    "components": [
+      {
+        "id": "c1",
+        "label": "Random points in the unit square",
+        "kind": "input",
+        "group": "g1",
+        "quote": "sampling random points in the unit square"
+      },
+      {
+        "id": "c2",
+        "label": "Test x^2 + y^2 <= 1",
+        "kind": "process",
+        "group": "g1",
+        "quote": "counting those inside the quarter circle"
+      },
+      {
+        "id": "c3",
+        "label": "Fraction inside, times 4",
+        "kind": "process",
+        "group": "g1",
+        "quote": "estimating pi"
+      },
+      {
+        "id": "c4",
+        "label": "Running estimate as N grows",
+        "kind": "output",
+        "group": null,
+        "quote": "converges to the true value"
+      },
+      {
+        "id": "c5",
+        "label": "Error vs N on log-log axes",
+        "kind": "data",
+        "group": null,
+        "quote": "the absolute error"
+      },
+      {
+        "id": "c6",
+        "label": "Fit slope, expect -0.5",
+        "kind": "check",
+        "group": null,
+        "quote": "a rate proportional to 1/sqrt(N)"
+      }
+    ],
+    "relations": [
+      {
+        "source": "c1",
+        "target": "c2",
+        "label": "each point"
+      },
+      {
+        "source": "c2",
+        "target": "c3",
+        "label": ""
+      },
+      {
+        "source": "c3",
+        "target": "c4",
+        "label": ""
+      },
+      {
+        "source": "c3",
+        "target": "c5",
+        "label": ""
+      },
+      {
+        "source": "c5",
+        "target": "c6",
+        "label": ""
+      }
+    ],
+    "groups": [
+      {
+        "id": "g1",
+        "label": "Monte Carlo estimator"
+      }
+    ]
+  },
+  "figure": "mock-run/method.svg",
+  "figure_issues": []
+}
