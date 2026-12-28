@@ -122,6 +122,10 @@ def _mesh(binary: str, run_dir: Path, base: Path, k: int, obj: dict[str, Any]) -
     center = _center(obj.get("center")) or mid
     obj["glb"] = str(glb.relative_to(base))
     obj["offset"] = [round(c - m, 6) for c, m in zip(center, mid, strict=True)]
+    obj["bounds"] = {  # in scene coordinates, so the viewer can frame the scene
+        "min": [round(v + o, 6) for v, o in zip(lo, obj["offset"], strict=True)],
+        "max": [round(v + o, 6) for v, o in zip(hi, obj["offset"], strict=True)],
+    }
     obj["stats"] = {
         "volume": final.get("volume_mm3"),
         "surface_area": final.get("surface_area_mm2"),
