@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
-import { artifactUrl, type Job } from "../lib/api";
-import { isTerminal } from "../lib/pipeline";
+import { artifactUrl, type CheckStatus, type Job } from "../lib/api";
+import { isTerminal, verdictKind } from "../lib/pipeline";
 import CodeView, { type CodeLine } from "./CodeView";
 import Scene3D from "./Scene3D";
 
-type Tab = "result" | "3d" | "code" | "log";
+type Tab = "result" | "checks" | "3d" | "code" | "log";
 
 function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -62,6 +62,144 @@ function Result({ job }: { job: Job }) {
   );
 }
 
+const STATUS_TEXT: Record<CheckStatus, string> = {
+  pass: "pass",
+  fail: "fail",
+  underpowered: "underpowered",
+  borderline: "borderline",
+  not_covered: "not covered",
+};
+
+function num(x: number | null | undefined): string {
+  return x == null ? "n/a" : Number(x.toPrecision(3)).toString();
+}
+
+function StatusChip({ status }: { status: CheckStatus }) {
+  return <span className={`badge badge-${status}`}>{STATUS_TEXT[status]}</span>;
+}
+
+function flagText(flags: string[]): string {
+  return flags.map((f) => f.replace(/_/g, " ")).join(", ");
+}
+
+function Checks({ job }: { job: Job }) {
+  const j = job.judgement;
+  if (!j) return <Empty title="No checks">This run predates the verdict gate.</Empty>;
+  const kind = verdictKind(j.verdict);
+  const claimed = job.verdict_claimed;
+  return (
+    <div className="checks">
+      <section aria-labelledby="checks-verdict">
+        <h2 className="eyebrow" id="checks-verdict">
+          Judged verdict
+        </h2>
+        <p className="checks-verdict">
+          <span className={`badge badge-verdict badge-${kind}`}>{j.verdict}</span>
+          {claimed && verdictKind(claimed) !== kind && (
+            <span className="checks-claimed">script claimed: {claimed}</span>
+          )}
+        </p>
+        {j.reasons.length > 0 && (
+          <ul className="checks-reasons">
+            {j.reasons.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="checks-table">
+        <h2 className="eyebrow" id="checks-table">
+          Checks
+        </h2>
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Checks table">
+          <table className="checks-table">
+            <caption className="sr-only">Spec checks and what the simulation measured</caption>
+            <thead>
+              <tr>
+                <th scope="col">Id</th>
+                <th scope="col">Statement</th>
+                <th scope="col">Quantity</th>
+                <th scope="col">Rule</th>
+                <th scope="col">Measured (2s)</th>
+                <th scope="col">Status</th>
+                <th scope="col">Flags</th>
+              </tr>
+            </thead>
+            <tbody>
+              {j.rows.map((r) => (
+                <tr key={r.id}>
+                  <th scope="row">{r.id}</th>
+                  <td className="wrap">{r.statement}</td>
+                  <td>{r.quantity}</td>
+                  <td>{r.rule}</td>
+                  <td className="num">
+                    {r.measured == null ? "not measured" : `${num(r.measured)} \u00b1 ${num(2 * (r.stderr ?? 0))}`}
+                  </td>
+                  <td>
+                    <StatusChip status={r.status} />
+                  </td>
+                  <td className="wrap">{flagText(r.flags) || "none"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="checks-controls">
+        <h2 className="eyebrow" id="checks-controls">
+          Controls
+        </h2>
+        {j.controls.length === 0 ? (
+          <p className="checks-note">No control was recorded.</p>
+        ) : (
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Controls table">
+            <table className="checks-table">
+              <caption className="sr-only">Positive controls: the same code on a case with a known answer</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Control</th>
+                  <th scope="col">Known</th>
+                  <th scope="col">Tolerance</th>
+                  <th scope="col">Measured (2s)</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Flags</th>
+                </tr>
+              </thead>
+              <tbody>
+                {j.controls.map((c) => (
+                  <tr key={c.name}>
+                    <th scope="row">{c.name}</th>
+                    <td className="num">{num(c.known)}</td>
+                    <td className="num">{num(c.tol)}</td>
+                    <td className="num">
+                      {num(c.measured)} {"\u00b1"} {num(2 * (c.stderr ?? 0))}
+                    </td>
+                    <td>
+                      <span className={`badge ${c.valid ? (c.passed ? "badge-pass" : "badge-fail") : "badge-borderline"}`}>
+                        {c.valid ? (c.passed ? "pass" : "fail") : "not valid"}
+                      </span>
+                    </td>
+                    <td className="wrap">{flagText(c.flags) || "none"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {job.spec_hash && (
+        <p className="checks-frozen">
+          spec frozen <code>{job.spec_hash.slice(0, 12)}</code>
+          {job.spec_frozen_at && <> at {job.spec_frozen_at.replace("T", " ").slice(0, 19)} UTC</>}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Code({ job }: { job: Job }) {
   if (!job.code) return <Empty title="No code yet">The simulation script shows up once it has been written.</Empty>;
   const lines: CodeLine[] = job.code.replace(/\n$/, "").split("\n").map((text) => ({ text }));
@@ -104,6 +242,7 @@ export default function Lab({ job }: { job: Job | null }) {
 
   const tabs: { id: Tab; label: string; enabled: boolean }[] = [
     { id: "result", label: "Result", enabled: true },
+    { id: "checks", label: "Checks", enabled: !!job?.judgement },
     { id: "3d", label: "3D", enabled: !!scene },
     { id: "code", label: "Code", enabled: !!job?.code },
     { id: "log", label: "Log", enabled: !!(job?.execution?.stdout || job?.execution?.stderr) },
@@ -159,6 +298,8 @@ export default function Lab({ job }: { job: Job | null }) {
           <Empty title="Loading run" />
         ) : active === "result" ? (
           <Result job={job} />
+        ) : active === "checks" ? (
+          <Checks job={job} />
         ) : active === "3d" && scene ? (
           <Scene3D url={artifactUrl(scene)} />
         ) : active === "code" ? (

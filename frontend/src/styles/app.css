@@ -1174,6 +1174,143 @@ button:disabled {
   line-height: 1.2;
 }
 
+.stamp-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s-3);
+}
+
+.stamp-claim {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* ---------- checks tab ---------- */
+
+.checks {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+}
+
+.checks section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.checks-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.checks-claimed,
+.checks-note,
+.checks-frozen {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.checks-frozen code {
+  color: var(--fg);
+}
+
+.checks-reasons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding-left: var(--s-4);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.checks-table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+.checks-table th,
+.checks-table td {
+  padding: var(--s-3) var(--s-3) var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.checks-table thead th {
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.checks-table tbody th {
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.checks-table td.wrap {
+  white-space: normal;
+  min-width: 14ch;
+  font-family: var(--font-sans);
+  color: var(--muted);
+}
+
+.checks-table td.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.badge {
+  --c: var(--muted);
+
+  display: inline-block;
+  padding: 2px var(--s-2);
+  border: 1px solid var(--c);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--c);
+  white-space: nowrap;
+}
+
+.badge-pass,
+.badge-supported {
+  --c: var(--lab-ok);
+}
+
+.badge-fail,
+.badge-refuted {
+  --c: var(--lab-bad);
+}
+
+.badge-underpowered,
+.badge-borderline {
+  --c: var(--lab-warn);
+}
+
+.badge-verdict {
+  padding: var(--s-1) var(--s-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
 /* ---------- motion ---------- */
 
 @keyframes spin {

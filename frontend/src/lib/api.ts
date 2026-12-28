@@ -12,10 +12,62 @@ export type JobStatus =
   | "completed"
   | "failed";
 
+export interface Check {
+  id: string;
+  statement: string;
+  quantity: string;
+  kind: "equals" | "less_than" | "greater_than" | "between" | string;
+  expected: number | null;
+  tolerance: number | null;
+  bounds: number[] | null;
+  null_value: number | null;
+  quote: string;
+}
+
 export interface Analysis {
   claim: string;
   why_it_matters: string;
   simulation_plan: string;
+  // The fields below are absent on jobs created before the verdict gate.
+  checks?: Check[];
+  control_hint?: string;
+}
+
+export interface SpecIssue {
+  severity: "error" | "warning";
+  check_id: string;
+  message: string;
+}
+
+export type CheckStatus = "pass" | "fail" | "underpowered" | "borderline" | "not_covered";
+
+export interface CheckRow {
+  id: string;
+  statement: string;
+  quantity: string;
+  rule: string;
+  status: CheckStatus;
+  measured: number | null;
+  stderr: number | null;
+  flags: string[];
+}
+
+export interface ControlRow {
+  name: string;
+  measured: number | null;
+  known: number | null;
+  tol: number | null;
+  stderr: number | null;
+  passed: boolean;
+  valid: boolean;
+  flags: string[];
+}
+
+export interface Judgement {
+  verdict: "supported" | "refuted" | "inconclusive";
+  reasons: string[];
+  rows: CheckRow[];
+  controls: ControlRow[];
 }
 
 export interface ExecutionResult {
@@ -26,6 +78,7 @@ export interface ExecutionResult {
   artifacts: string[];
   scene: string | null;
   result_json: Record<string, unknown> | null;
+  checks?: Record<string, unknown> | null;
   attempt: number;
   timed_out: boolean;
 }
@@ -60,6 +113,11 @@ export interface Job {
   execution: ExecutionResult | null;
   verdict: string;
   summary: string;
+  spec_hash?: string;
+  spec_frozen_at?: string;
+  spec_issues?: SpecIssue[];
+  verdict_claimed?: string;
+  judgement?: Judgement | null;
 }
 
 export class ApiError extends Error {

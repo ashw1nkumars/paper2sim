@@ -74,7 +74,7 @@ export default function PaperSheet({ job }: { job: Job }) {
         </div>
       </dl>
 
-      <div className="stamp-slot">{done && <Stamp key={job.id + job.verdict} verdict={job.verdict} />}</div>
+      <div className="stamp-slot">{done && <Stamp key={job.id + job.verdict} verdict={job.verdict} claimed={job.verdict_claimed} />}</div>
     </div>
   );
 }

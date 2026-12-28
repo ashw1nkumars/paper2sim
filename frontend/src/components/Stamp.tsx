@@ -2,9 +2,10 @@ import { verdictKind } from "../lib/pipeline";
 
 const WORDS = { supported: "SUPPORTED", refuted: "REFUTED", inconclusive: "INCONCLUSIVE" } as const;
 
-/** Rubber stamp: double border, mono caps, uneven ink through an SVG filter. Lands with a 180 ms scale-down. */
-export default function Stamp({ verdict }: { verdict: string }) {
+/** Rubber stamp of the judged verdict (the backend gate decides it; the script only claims): double border, mono caps, uneven ink through an SVG filter. Lands with a 180 ms scale-down. */
+export default function Stamp({ verdict, claimed }: { verdict: string; claimed?: string }) {
   const kind = verdictKind(verdict);
+  const showClaim = !!claimed && verdictKind(claimed) !== kind;
   return (
     <>
       <svg width="0" height="0" className="sr-only" aria-hidden="true" focusable="false">
@@ -19,8 +20,11 @@ export default function Stamp({ verdict }: { verdict: string }) {
           <feComposite in="SourceGraphic" in2="holes" operator="in" />
         </filter>
       </svg>
-      <div className={`stamp ${kind}`} role="img" aria-label={`Verdict: ${kind}`}>
-        <span className="stamp-ring">{WORDS[kind]}</span>
+      <div className="stamp-stack">
+        <div className={`stamp ${kind}`} role="img" aria-label={`Verdict: ${kind}`}>
+          <span className="stamp-ring">{WORDS[kind]}</span>
+        </div>
+        {showClaim && <p className="stamp-claim">script claimed: {claimed}</p>}
       </div>
     </>
   );
