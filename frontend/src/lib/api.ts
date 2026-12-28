@@ -24,6 +24,22 @@ export interface Check {
   quote: string;
 }
 
+export interface ReportedNumber {
+  id: string;
+  quantity: string;
+  value: number;
+  unit: string;
+  tolerance: number | null;
+  where: string;
+  quote: string;
+}
+
+export interface OpenChoice {
+  id: string;
+  question: string;
+  quote: string;
+}
+
 export interface Analysis {
   claim: string;
   why_it_matters: string;
@@ -31,6 +47,8 @@ export interface Analysis {
   // The fields below are absent on jobs created before the verdict gate.
   checks?: Check[];
   control_hint?: string;
+  reported_numbers?: ReportedNumber[];
+  open_choices?: OpenChoice[];
 }
 
 export interface SpecIssue {
@@ -68,6 +86,47 @@ export interface Judgement {
   reasons: string[];
   rows: CheckRow[];
   controls: ControlRow[];
+}
+
+export type ReproStatus = "match" | "mismatch" | "unclear" | "not_measured" | "not_comparable";
+
+export interface ReproRow {
+  id: string;
+  quantity: string;
+  unit: string;
+  where: string;
+  paper_value: number;
+  tolerance: number;
+  default_tolerance: boolean;
+  measured: number | null;
+  stderr: number | null;
+  diff: number | null;
+  rel_diff: number | null;
+  status: ReproStatus;
+  untraced: boolean;
+  note: string;
+}
+
+export interface ReproChoice {
+  id: string;
+  question: string;
+  decided: boolean;
+  choice: string;
+  reason: string;
+}
+
+export interface ReproDeviation {
+  text: string;
+  reason: string;
+  comparable: boolean;
+}
+
+export interface Reproduction {
+  headline: string;
+  rows: ReproRow[];
+  choices: ReproChoice[];
+  extra_decisions: ReproChoice[];
+  deviations: ReproDeviation[];
 }
 
 export interface ExecutionResult {
@@ -118,6 +177,7 @@ export interface Job {
   spec_issues?: SpecIssue[];
   verdict_claimed?: string;
   judgement?: Judgement | null;
+  reproduction?: Reproduction | null;
 }
 
 export class ApiError extends Error {
@@ -166,4 +226,8 @@ export async function getJob(id: string): Promise<Job> {
 
 export function artifactUrl(relPath: string): string {
   return `/api/artifacts/${relPath}`;
+}
+
+export function reproductionUrl(jobId: string): string {
+  return `/api/jobs/${jobId}/reproduction.md`;
 }
