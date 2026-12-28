@@ -1275,6 +1275,55 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-width: 639px) {
+  .checks-table {
+    min-width: 0;
+  }
+
+  .checks-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .checks-table tr {
+    display: grid;
+    grid-template-columns: 1fr;
+    padding: var(--s-3) 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .checks-table th,
+  .checks-table td {
+    display: grid;
+    grid-template-columns: 9rem 1fr;
+    gap: var(--s-3);
+    padding: var(--s-1) 0;
+    border-bottom: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .checks-table tbody th {
+    grid-template-columns: 1fr;
+  }
+
+  .checks-table td::before {
+    content: attr(data-label);
+    font-family: var(--font-mono);
+    font-size: var(--fs-2xs);
+    letter-spacing: var(--track-caps);
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .checks-table td > .badge {
+    justify-self: start;
+  }
+}
+
 .badge {
   --c: var(--muted);
 
