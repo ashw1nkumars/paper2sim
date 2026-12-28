@@ -138,3 +138,12 @@ def test_atexit_keeps_decisions_without_measurements(tmp_path):
     subprocess.run([sys.executable, "-I", "s.py"], cwd=tmp_path, check=True)
     data = json.loads((tmp_path / "checks.json").read_text())
     assert data["decisions"][0]["id"] == "U1"
+
+
+@pytest.mark.parametrize(
+    "given, stored",
+    [(True, "supported"), (False, "refuted"), (" Refuted ", "refuted"), ("maybe", "inconclusive")],
+)
+def test_finish_normalises_the_claimed_verdict(given, stored):
+    p2s.finish(given, "")
+    assert json.loads(Path("checks.json").read_text())["verdict"] == stored

@@ -101,10 +101,23 @@ def _write() -> None:
         pass
 
 
+_VERDICTS = ("supported", "refuted", "inconclusive")
+
+
+def _verdict(value: Any) -> str:
+    if isinstance(value, bool):
+        return "supported" if value else "refuted"
+    text = str(value).strip().lower()
+    return text if text in _VERDICTS else "inconclusive"
+
+
 def finish(verdict: str, explanation: str = "") -> None:
-    """Write checks.json and print the legacy final RESULT_JSON line."""
+    """Write checks.json and print the legacy final RESULT_JSON line.
+
+    The claim is one of supported, refuted, inconclusive; True/False map to the first two
+    and anything else becomes inconclusive."""
     global _finished
-    _final["verdict"] = str(verdict)
+    _final["verdict"] = _verdict(verdict)
     _final["explanation"] = str(explanation)
     _finished = True
     _write()
