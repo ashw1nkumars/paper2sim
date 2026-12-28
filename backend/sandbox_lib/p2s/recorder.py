@@ -1,0 +1,109 @@
+"""Collects measurements and controls and writes checks.json in the cwd."""
+
+from __future__ import annotations
+
+import atexit
+import json
+import math
+from typing import Any
+
+SCHEMA_VERSION = 1
+CHECKS_FILE = "checks.json"
+
+_measurements: list[dict[str, Any]] = []
+_controls: list[dict[str, Any]] = []
+_final: dict[str, Any] = {"verdict": None, "explanation": ""}
+_finished = False
+
+
+def _num(value: Any, note_into: list[str], label: str) -> float | None:
+    """Coerce numpy/mpmath/int scalars to float. NaN and inf become None with a note."""
+    if value is None:
+        return None
+    out = float(value)
+    if not math.isfinite(out):
+        note_into.append(f"{label} was {out}; recorded as null")
+        return None
+    return out
+
+
+def measure(name: str, value: Any, stderr: Any = None, exact: bool = False) -> None:
+    """Record a measurement. Use the spec check's quantity string as ``name``.
+
+    Pass ``stderr`` for anything stochastic, or ``exact=True`` for a deterministic value.
+    Recording the same name twice keeps the latest."""
+    notes: list[str] = []
+    row: dict[str, Any] = {
+        "name": str(name),
+        "value": _num(value, notes, "value"),
+        "stderr": _num(stderr, notes, "stderr"),
+        "exact": bool(exact),
+    }
+    if notes:
+        row["note"] = "; ".join(notes)
+    _measurements[:] = [m for m in _measurements if m["name"] != row["name"]]
+    _measurements.append(row)
+
+
+def control(name: str, measured: Any, known: Any, tol: Any, stderr: Any = None) -> None:
+    """Record a positive control: the same code run on a case with a known answer."""
+    notes: list[str] = []
+    row: dict[str, Any] = {
+        "name": str(name),
+        "measured": _num(measured, notes, "measured"),
+        "known": _num(known, notes, "known"),
+        "tol": _num(tol, notes, "tol"),
+        "stderr": _num(stderr, notes, "stderr"),
+    }
+    if notes:
+        row["note"] = "; ".join(notes)
+    _controls[:] = [c for c in _controls if c["name"] != row["name"]]
+    _controls.append(row)
+
+
+def snapshot() -> dict[str, Any]:
+    return {
+        "version": SCHEMA_VERSION,
+        "measurements": list(_measurements),
+        "controls": list(_controls),
+        "verdict": _final["verdict"],
+        "explanation": _final["explanation"],
+    }
+
+
+def _write() -> None:
+    try:
+        with open(CHECKS_FILE, "w", encoding="utf-8") as fh:
+            json.dump(snapshot(), fh)
+    except OSError:
+        pass
+
+
+def finish(verdict: str, explanation: str = "") -> None:
+    """Write checks.json and print the legacy final RESULT_JSON line."""
+    global _finished
+    _final["verdict"] = str(verdict)
+    _final["explanation"] = str(explanation)
+    _finished = True
+    _write()
+    metrics = {m["name"]: m["value"] for m in _measurements}
+    line = {"metrics": metrics, "verdict": _final["verdict"], "explanation": _final["explanation"]}
+    print("RESULT_JSON: " + json.dumps(line), flush=True)
+
+
+def _at_exit() -> None:
+    # Partial measurements survive a script that never reached finish().
+    if not _finished and (_measurements or _controls):
+        _write()
+
+
+def reset() -> None:
+    """Clear all state (for tests)."""
+    global _finished
+    _measurements.clear()
+    _controls.clear()
+    _final.update(verdict=None, explanation="")
+    _finished = False
+
+
+atexit.register(_at_exit)

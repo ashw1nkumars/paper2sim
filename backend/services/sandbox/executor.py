@@ -29,6 +29,14 @@ _settings = get_settings()
 
 _ARTIFACT_GLOBS = ("*.png", "*.gif", "*.jpg", "*.jpeg", "*.svg", "*.mp4", "*.webp")
 _MAX_CAPTURE = 8000  # chars of stdout/stderr to retain
+_SANDBOX_LIB = Path(__file__).resolve().parents[2] / "sandbox_lib"
+_LAUNCHER = """import runpy
+import sys
+
+sys.path.insert(0, {lib!r})
+sys.argv = ["sim.py"]
+runpy.run_path("sim.py", run_name="__main__")
+"""
 
 
 def _apply_limits() -> None:
@@ -65,11 +73,21 @@ def _parse_result_json(stdout: str) -> dict | None:
     return None
 
 
+def _read_checks(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def run_code(job_id: str, code: str, attempt: int = 1) -> ExecutionResult:
     run_dir = Path(_settings.artifacts_dir) / job_id / f"run_{attempt}"
     run_dir.mkdir(parents=True, exist_ok=True)
     script = run_dir / "sim.py"
     script.write_text(code, encoding="utf-8")
+    (run_dir / "_launch.py").write_text(_LAUNCHER.format(lib=str(_SANDBOX_LIB)), encoding="utf-8")
+    (run_dir / "checks.json").unlink(missing_ok=True)  # never read a stale run's file
 
     env = {
         "PATH": "/usr/local/bin:/usr/bin:/bin",
@@ -88,7 +106,7 @@ def run_code(job_id: str, code: str, attempt: int = 1) -> ExecutionResult:
     start = time.time()
     try:
         proc = subprocess.run(
-            [sys.executable, "-I", "sim.py"],
+            [sys.executable, "-I", "_launch.py"],
             cwd=str(run_dir),
             env=env,
             capture_output=True,
@@ -119,6 +137,8 @@ def run_code(job_id: str, code: str, attempt: int = 1) -> ExecutionResult:
     scene_file = run_dir / "scene.json"
     scene = str(scene_file.relative_to(base)) if scene_file.is_file() else None
 
+    checks = _read_checks(run_dir / "checks.json")
+
     return ExecutionResult(
         returncode=returncode,
         stdout=stdout[-_MAX_CAPTURE:],
@@ -127,6 +147,7 @@ def run_code(job_id: str, code: str, attempt: int = 1) -> ExecutionResult:
         artifacts=artifacts,
         scene=scene,
         result_json=_parse_result_json(stdout),
+        checks=checks,
         attempt=attempt,
         timed_out=timed_out,
     )
