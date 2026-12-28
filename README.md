@@ -58,6 +58,7 @@
 - [Extending paper2sim](#extending-paper2sim)
 - [Troubleshooting](#troubleshooting)
 - [Roadmap](#roadmap)
+- [Ideas borrowed from](#ideas-borrowed-from)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -841,6 +842,17 @@ This project is built to run locally. Before exposing it publicly or to untruste
 - Full-PDF parsing (equations, figures) beyond the abstract.
 - Container-per-job sandboxing + network egress controls.
 - A public gallery of interesting paper → simulation runs.
+
+---
+
+## Ideas borrowed from
+
+The verdict gate, the reproduction report and the method figure came from reading other people's projects. **No code was copied from any of them**; only the ideas, reimplemented here.
+
+- **[jzx05/PaperHarness](https://github.com/jzx05/PaperHarness)** turns a paper into an editable SVG figure of its method, on the principle that the environment judges and the agent only claims: a spec frozen and traced back to the paper, then a hard gate on the artifact. That became the **frozen spec** with verbatim quotes, the **gate** that computes the verdict, and the **method figure** with its hard check that no component goes missing. PaperHarness uses an image model to draw blueprints; paper2sim uses a deterministic renderer, so the same spec always gives the same SVG.
+- **[BootLoops-ai/bootloops](https://github.com/BootLoops-ai/bootloops)** is a set of certified computational tools for LLM agents, with protocols such as positive controls that prove a check can fail, stated error bars, and refusing instead of inventing. That became the **`p2s` instruments**, the **positive control**, the **underpowered** status (a test too noisy to decide says so) and the **error bar on every number**.
+- **[CuboiLeo/SuperMimic-Reproduced](https://github.com/CuboiLeo/SuperMimic-Reproduced)** is an independent reproduction of a paper written before the official code appeared, recording paper-vs-ours results, the choices the paper leaves open and the deviations. That became the **reproduction report**: reported vs measured, open choices vs decisions, deviations, and the `REPRODUCTION.md` download.
+- **[ashw1nkumars/v3dprinter](https://github.com/ashw1nkumars/v3dprinter)** is the author's own Rust SDF modelling engine, not an outside idea but a dependency: it meshes the [solid bodies](#solid-bodies-v3dprinter).
 
 ---
 
