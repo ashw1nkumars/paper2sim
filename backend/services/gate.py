@@ -195,6 +195,21 @@ def preflight(analysis: Analysis, checks_json: dict[str, Any] | None) -> list[st
             f"These spec quantities were not measured: {names}. Call "
             "p2s.measure(<exact quantity string>, value, stderr=...) for each."
         )
+    wanted = {r.quantity for r in analysis.reported_numbers if r.quantity.strip()}
+    unmeasured = sorted(q for q in wanted - measured - {c.quantity for c in analysis.checks})
+    if unmeasured:
+        names = ", ".join(repr(q) for q in unmeasured)
+        problems.append(
+            f"These reported-number quantities were not measured: {names}. Call "
+            "p2s.measure(<exact quantity string>, value, stderr=...) for each."
+        )
+    decided = {d.get("id") for d in checks_json.get("decisions") or [] if isinstance(d, dict)}
+    undecided = [u.id for u in analysis.open_choices if u.id not in decided]
+    if undecided:
+        problems.append(
+            f"These open choices were not decided: {', '.join(undecided)}. Call "
+            "p2s.decide(<choice id>, choice, reason) for each."
+        )
     if not checks_json.get("controls"):
         problems.append(
             "No p2s.control was recorded. Run the same code on a case with a known answer "

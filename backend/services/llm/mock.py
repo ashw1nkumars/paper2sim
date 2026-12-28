@@ -10,9 +10,9 @@ result with no API key required.
 from __future__ import annotations
 
 _ANALYSIS_JSON = """{
-  "claim": "Monte Carlo estimation converges to the true value of an integral, with the error shrinking at a rate proportional to 1/sqrt(N) as the number of samples N grows.",
+  "claim": "Monte Carlo estimation of pi (here with a 3D variant of the paper's 2D setup) converges to the true value, with the error shrinking at a rate proportional to 1/sqrt(N) as the number of samples N grows.",
   "why_it_matters": "This O(1/sqrt(N)) rate is the backbone of randomized numerical methods in physics, finance, and machine learning, and it holds regardless of the dimension of the problem.",
-  "simulation_plan": "Estimate pi by sampling N random points and measuring the fraction that land inside the unit ball. Measure the root-mean-square error over many independent replicates at log-spaced N, fit its decay on a log-log scale, and check that the exponent is close to -0.5 and that the estimate matches pi.",
+  "simulation_plan": "Estimate pi by sampling N random points and measuring the fraction that land inside the unit ball (a 3D variant of the paper's quarter-circle setup). Measure the root-mean-square error over many independent replicates at log-spaced N, fit its decay on a log-log scale, and check that the exponent is close to -0.5 and that the estimate matches pi.",
   "checks": [
     {
       "id": "C1",
@@ -37,7 +37,26 @@ _ANALYSIS_JSON = """{
       "quote": "converges to the true value"
     }
   ],
-  "control_hint": "Run the same sampling estimator on the 2D quarter circle, whose area pi/4 is known exactly."
+  "control_hint": "Run the same sampling estimator on the 2D quarter circle, whose area pi/4 is known exactly.",
+  "reported_numbers": [
+    {
+      "id": "R1",
+      "quantity": "error_decay_exponent",
+      "value": -0.5,
+      "unit": "",
+      "tolerance": 0.1,
+      "where": "abstract",
+      "quote": "the absolute error shrinking at a rate proportional to 1/sqrt(N)"
+    }
+  ],
+  "open_choices": [
+    {"id": "U1", "question": "The sample size N is not stated.", "quote": ""},
+    {
+      "id": "U2",
+      "question": "The paper samples a 2D quarter circle; the dimension of the main estimator is left to the reproduction.",
+      "quote": "counting those inside the quarter circle"
+    }
+  ]
 }"""
 
 # A self-contained script that only uses the allowlisted libraries and always
@@ -149,6 +168,13 @@ ctrl, ctrl_se = p2s.mc_mean(quarter)
 
 p2s.measure("error_decay_exponent", slope, stderr=slope_se)
 p2s.measure("pi_estimate", pi_estimate, stderr=pi_se)
+p2s.decide("U1", "N = 100000 samples", "large enough for an error bar well under the tolerance and fast in the sandbox")
+p2s.decide("U2", "3D unit ball, scaled to pi", "the main estimate uses the unit ball in 3D; the 2D quarter circle is the control")
+p2s.deviation(
+    "3D unit-ball estimate of pi instead of the paper's 2D quarter circle",
+    "still a Monte Carlo estimate of pi with the same 1/sqrt(N) error rate",
+    comparable=True,
+)
 p2s.control("quarter_circle_area", ctrl, known=np.pi / 4, tol=0.02, stderr=ctrl_se)
 
 print("Samples:", N)

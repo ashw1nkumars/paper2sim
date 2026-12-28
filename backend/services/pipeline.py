@@ -12,7 +12,7 @@ import store
 from core.config import get_settings
 from helpers.parsing import claimed_verdict, extract_code, parse_analysis
 from models.job import ExecutionResult, JobStatus, Judgement
-from services import gate, spec
+from services import gate, reproduction, spec
 from services.ingest import get_text
 from services.llm import get_provider, prompts
 from services.sandbox import run_code
@@ -117,6 +117,7 @@ def run_pipeline(self, job_id: str) -> str:  # noqa: ARG001 (self required by bi
             else:
                 judgement = gate.judge(analysis, execution.checks)
             job.judgement = judgement
+            job.reproduction = reproduction.build(analysis, execution.checks, issues)
             job.verdict_claimed = claimed_verdict(execution)
             job.verdict = judgement.verdict
             job.summary = provider.complete(

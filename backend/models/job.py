@@ -37,6 +37,26 @@ class Check(BaseModel):
     quote: str = ""  # verbatim paper text this check is based on
 
 
+class ReportedNumber(BaseModel):
+    """A number the paper states that a simulation could reproduce."""
+
+    id: str = ""
+    quantity: str = ""  # name the script must measure; may equal a check quantity
+    value: float = 0.0
+    unit: str = ""
+    tolerance: float | None = None  # how close counts as a match; None = report default
+    where: str = ""  # e.g. "abstract", "Table 2"
+    quote: str = ""
+
+
+class OpenChoice(BaseModel):
+    """Something the paper leaves unspecified, which the simulation must decide."""
+
+    id: str = ""
+    question: str = ""
+    quote: str = ""
+
+
 class Analysis(BaseModel):
     """The paper's core claim and a plan for how to test it by simulation.
 
@@ -47,6 +67,8 @@ class Analysis(BaseModel):
     simulation_plan: str = ""
     checks: list[Check] = Field(default_factory=list)
     control_hint: str = ""  # a case with a known answer the same code can run on
+    reported_numbers: list[ReportedNumber] = Field(default_factory=list)
+    open_choices: list[OpenChoice] = Field(default_factory=list)
 
 
 class SpecIssue(BaseModel):
@@ -89,6 +111,52 @@ class Judgement(BaseModel):
     controls: list[ControlRow] = Field(default_factory=list)
 
 
+ReproStatus = Literal["match", "mismatch", "unclear", "not_measured", "not_comparable"]
+
+
+class ReproRow(BaseModel):
+    """One reported number next to what the simulation measured."""
+
+    id: str
+    quantity: str = ""
+    unit: str = ""
+    where: str = ""
+    paper_value: float = 0.0
+    tolerance: float = 0.0
+    default_tolerance: bool = False
+    measured: float | None = None
+    stderr: float | None = None
+    diff: float | None = None
+    rel_diff: float | None = None
+    status: ReproStatus = "not_measured"
+    untraced: bool = False
+    note: str = ""
+
+
+class ReproChoice(BaseModel):
+    id: str
+    question: str = ""
+    decided: bool = False
+    choice: str = ""
+    reason: str = ""
+
+
+class ReproDeviation(BaseModel):
+    text: str = ""
+    reason: str = ""
+    comparable: bool = False
+
+
+class Reproduction(BaseModel):
+    """Paper-reported numbers vs measured, open choices vs decisions, deviations."""
+
+    headline: str = ""
+    rows: list[ReproRow] = Field(default_factory=list)
+    choices: list[ReproChoice] = Field(default_factory=list)
+    extra_decisions: list[ReproChoice] = Field(default_factory=list)
+    deviations: list[ReproDeviation] = Field(default_factory=list)
+
+
 class ExecutionResult(BaseModel):
     """Outcome of running one generated script in the sandbox."""
 
@@ -127,4 +195,5 @@ class JobRecord(BaseModel):
     verdict: str = ""
     verdict_claimed: str = ""  # what the script itself said; never used for the verdict
     judgement: Judgement | None = None
+    reproduction: Reproduction | None = None
     summary: str = ""

@@ -36,8 +36,28 @@ Respond with ONLY a JSON object (no prose, no code fences) of the form:
       "quote": "text copied verbatim from the paper"
     }
   ],
-  "control_hint": "a case with a known answer that the same code can be run on"
+  "control_hint": "a case with a known answer that the same code can be run on",
+  "reported_numbers": [
+    {
+      "id": "R1",
+      "quantity": "snake_case_name_the_script_must_measure",
+      "value": -0.5,
+      "unit": "",
+      "tolerance": 0.1,
+      "where": "abstract",
+      "quote": "text copied verbatim from the paper"
+    }
+  ],
+  "open_choices": [
+    {"id": "U1", "question": "what the paper leaves unspecified", "quote": ""}
+  ]
 }
+Also list every number the paper reports that a simulation could reproduce
+(reported_numbers, 0 to 6). Only include numbers actually stated in the text, quote the
+sentence verbatim, and never invent one. "tolerance" is how close counts as a match
+(null if the paper gives no hint). "quantity" may reuse a check's quantity. List the
+choices the paper leaves open (open_choices, 0 to 6), such as a sample size, a step
+size, a dimension or a seed that is not stated. The simulation must decide each one.
 Rules: "equals" needs expected and tolerance (> 0). "less_than" and "greater_than" need
 expected. "between" needs bounds [lo, hi] with lo < hi (set expected and tolerance to
 null). null_value is the value you would see if the claim were false."""
@@ -92,6 +112,12 @@ judges them from what you record. You only record measurements. Requirements:
 - Call p2s.control(...) at least once on the control_hint: run the SAME estimator or
   code on a case with a known answer. tol must be within 10% of |known| unless
   known is 0.
+- The user message may list reported numbers and open choices. Call
+  p2s.measure(name, value, stderr=...) once per reported-number quantity (stderr
+  included), and call p2s.decide(choice_id, choice, reason) once per open choice with
+  what you chose and why. If you deliberately depart from the paper's setup, call
+  p2s.deviation(text, reason, comparable=False); use comparable=True only when the
+  numbers can still be compared with the paper's.
 - Do not tune a tolerance, an expected value or a sample size after seeing results.
 - End the script with p2s.finish(verdict, explanation), your own claim of
   "supported", "refuted" or "inconclusive". Do not print RESULT_JSON by hand.
@@ -99,6 +125,8 @@ judges them from what you record. You only record measurements. Requirements:
 p2s API:
   p2s.measure(name, value, stderr=None, exact=False)
   p2s.control(name, measured, known, tol, stderr=None)
+  p2s.decide(choice_id, choice, reason)
+  p2s.deviation(text, reason, comparable=False)
   p2s.mc_mean(samples) -> (mean, stderr)
   p2s.fit_power_law(x, y, n_boot=200, seed=0) -> (exponent, stderr)   # log-log fit
   p2s.exact.value("pi", digits=30); p2s.exact.integrate(f, a, b); p2s.exact.nsum(f, lo, hi)
@@ -136,6 +164,15 @@ def spec_block(analysis: Analysis) -> str:
             rule = f"{c.kind.replace('_', ' ')} {c.expected}"
         lines.append(f"- {c.id}: quantity={c.quantity!r}, {rule}. {c.statement}")
     lines.append(f"Control hint (use with p2s.control): {analysis.control_hint}")
+    if analysis.reported_numbers:
+        lines.append("Reported numbers (one p2s.measure each, name = quantity):")
+        for r in analysis.reported_numbers:
+            unit = f" {r.unit}" if r.unit else ""
+            lines.append(f"- {r.id}: quantity={r.quantity!r}, paper reports {r.value}{unit}")
+    if analysis.open_choices:
+        lines.append("Open choices (one p2s.decide each, id = choice_id):")
+        for u in analysis.open_choices:
+            lines.append(f"- {u.id}: {u.question}")
     return "\n".join(lines)
 
 
@@ -161,6 +198,9 @@ Keep the same goal and the same output contract:
   quantity string as name (stderr for stochastic values, exact=True for deterministic)
 - at least one p2s.control(name, measured, known, tol, stderr=None) on the control hint
   (tol within 10% of |known| unless known is 0)
+- one p2s.measure per reported-number quantity and one p2s.decide(choice_id, choice,
+  reason) per open choice when the spec lists them; p2s.deviation(text, reason,
+  comparable=False) for any deliberate departure from the paper
 - the script ends with p2s.finish(verdict, explanation); never print RESULT_JSON by hand
 The frozen spec cannot be changed: do not alter expected values or tolerances to fit
 the results. Output ONLY the corrected Python code inside one ```python code block. No prose."""
