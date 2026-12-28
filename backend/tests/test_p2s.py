@@ -72,6 +72,15 @@ def test_nan_and_inf_become_null_with_note():
     assert "recorded as null" in row["note"]
 
 
+
+def test_non_numeric_value_is_null_not_a_crash():
+    p2s.measure("x", "about 3", stderr=[1, 2])
+    p2s.finish("inconclusive", "")
+    row = json.loads(Path("checks.json").read_text())["measurements"][0]
+    assert row["value"] is None and row["stderr"] is None
+    assert "not a number" in row["note"]
+
+
 def test_remeasure_keeps_latest():
     p2s.measure("x", 1.0)
     p2s.measure("x", 2.0)
