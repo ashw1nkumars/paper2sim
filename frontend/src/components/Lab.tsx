@@ -70,8 +70,17 @@ const STATUS_TEXT: Record<CheckStatus, string> = {
   not_covered: "not covered",
 };
 
-function num(x: number | null | undefined): string {
-  return x == null ? "n/a" : Number(x.toPrecision(3)).toString();
+function num(x: number | null | undefined, digits = 6): string {
+  return x == null ? "n/a" : Number(x.toPrecision(digits)).toString();
+}
+
+// Value and 2s error bar, both rounded to the error bar's second significant digit.
+function withError(value: number | null | undefined, stderr: number | null | undefined): string {
+  if (value == null) return "n/a";
+  const err = 2 * Math.abs(stderr ?? 0);
+  if (!(err > 0)) return num(value);
+  const decimals = Math.min(10, Math.max(0, 1 - Math.floor(Math.log10(err))));
+  return `${value.toFixed(decimals)} \u00b1 ${err.toFixed(decimals)}`;
 }
 
 function StatusChip({ status }: { status: CheckStatus }) {
@@ -130,16 +139,16 @@ function Checks({ job }: { job: Job }) {
               {j.rows.map((r) => (
                 <tr key={r.id}>
                   <th scope="row">{r.id}</th>
-                  <td className="wrap">{r.statement}</td>
-                  <td>{r.quantity}</td>
-                  <td>{r.rule}</td>
-                  <td className="num">
-                    {r.measured == null ? "not measured" : `${num(r.measured)} \u00b1 ${num(2 * (r.stderr ?? 0))}`}
+                  <td className="wrap" data-label="Statement">{r.statement}</td>
+                  <td data-label="Quantity">{r.quantity}</td>
+                  <td data-label="Rule">{r.rule}</td>
+                  <td className="num" data-label="Measured (2s)">
+                    {r.measured == null ? "not measured" : withError(r.measured, r.stderr)}
                   </td>
-                  <td>
+                  <td data-label="Status">
                     <StatusChip status={r.status} />
                   </td>
-                  <td className="wrap">{flagText(r.flags) || "none"}</td>
+                  <td className="wrap" data-label="Flags">{flagText(r.flags) || "none"}</td>
                 </tr>
               ))}
             </tbody>
@@ -171,17 +180,17 @@ function Checks({ job }: { job: Job }) {
                 {j.controls.map((c) => (
                   <tr key={c.name}>
                     <th scope="row">{c.name}</th>
-                    <td className="num">{num(c.known)}</td>
-                    <td className="num">{num(c.tol)}</td>
-                    <td className="num">
-                      {num(c.measured)} {"\u00b1"} {num(2 * (c.stderr ?? 0))}
+                    <td className="num" data-label="Known">{num(c.known)}</td>
+                    <td className="num" data-label="Tolerance">{num(c.tol, 3)}</td>
+                    <td className="num" data-label="Measured (2s)">
+                      {withError(c.measured, c.stderr)}
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <span className={`badge ${c.valid ? (c.passed ? "badge-pass" : "badge-fail") : "badge-borderline"}`}>
                         {c.valid ? (c.passed ? "pass" : "fail") : "not valid"}
                       </span>
                     </td>
-                    <td className="wrap">{flagText(c.flags) || "none"}</td>
+                    <td className="wrap" data-label="Flags">{flagText(c.flags) || "none"}</td>
                   </tr>
                 ))}
               </tbody>

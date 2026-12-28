@@ -24,15 +24,19 @@ def _fmt(x: float) -> str:
     return f"{x:.3g}"
 
 
+def _exact(x: float) -> str:
+    return f"{x:.6g}"
+
+
 def _rule(c: Check) -> str:
     if c.kind == "equals":
-        return f"= {_fmt(c.expected or 0)} +/- {_fmt(c.tolerance or 0)}"
+        return f"= {_exact(c.expected or 0)} \u00b1 {_exact(c.tolerance or 0)}"
     if c.kind == "less_than":
-        return f"< {_fmt(c.expected or 0)}"
+        return f"< {_exact(c.expected or 0)}"
     if c.kind == "greater_than":
-        return f"> {_fmt(c.expected or 0)}"
+        return f"> {_exact(c.expected or 0)}"
     lo, hi = (c.bounds or [0, 0])[:2]
-    return f"in [{_fmt(lo)}, {_fmt(hi)}]"
+    return f"in [{_exact(lo)}, {_exact(hi)}]"
 
 
 def _two_sided(m: float, s: float, e: float, t: float) -> str:
@@ -91,7 +95,7 @@ def _judge_check(c: Check, meas: dict[str, dict[str, Any]]) -> tuple[CheckRow, s
         reason = f"{c.id} failed: measured {_fmt(value)} vs rule {row.rule}"
     elif row.status == "borderline":
         reason = (
-            f"{c.id} borderline: measured {_fmt(value)} +/- {_fmt(_Z * s)} straddles {row.rule}"
+            f"{c.id} borderline: measured {_fmt(value)} \u00b1 {_fmt(_Z * s)} straddles {row.rule}"
         )
     if "no_error_bar" in row.flags:
         extra = f"{c.id} has no error bar (judged with s = 0)"
