@@ -156,6 +156,23 @@ export interface Scene3DObject {
   size?: number;
 }
 
+export type FigureKind = "input" | "process" | "model" | "output" | "data" | "check";
+
+export interface FigureComponent {
+  id: string;
+  label: string;
+  kind: FigureKind;
+  group?: string | null;
+  quote: string;
+}
+
+export interface FigureSpec {
+  direction: "LR" | "TB";
+  components: FigureComponent[];
+  relations: { source: string; target: string; label: string }[];
+  groups: { id: string; label: string }[];
+}
+
 export interface Job {
   id: string;
   status: JobStatus;
@@ -178,6 +195,9 @@ export interface Job {
   verdict_claimed?: string;
   judgement?: Judgement | null;
   reproduction?: Reproduction | null;
+  figure_spec?: FigureSpec | null;
+  figure?: string | null;
+  figure_issues?: string[];
 }
 
 export class ApiError extends Error {
