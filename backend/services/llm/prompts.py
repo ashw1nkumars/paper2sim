@@ -191,6 +191,23 @@ For a trajectory, orbit, or geodesic, sample each curve DENSELY (roughly 200-500
 points per line) so the path is smooth and its shape (bending, precession, spirals)
 is clearly visible; do not store only endpoints. Keep total vertices across all
 objects under 8000 so it stays smooth in a browser.
+SOLIDS: to show apparatus or a reference surface (an event horizon, a photon sphere, the
+unit-sphere octant a Monte Carlo sample lives in, a cylinder, a torus), add up to 4 objects:
+  {"kind": "solid", "v3d": "<v3d source>", "center": [x, y, z], "color": "#9ca3af",
+   "opacity": 0.25, "label": "optional"}
+"center" is where the middle of the solid's bounding box goes in scene coordinates, so you
+may write a whole sphere(r=2) and still centre it on the origin. The worker meshes the source
+with v3d after the run; the sandbox never runs it. Sources are validated, and an error comes
+back with line and column, so keep them short (under 4000 characters) and simple.
+v3d language, one expression, units are plain scene units:
+  primitives: sphere(r=1) (or d=), box(1, 2, 3), cylinder(r=1, h=2), cone(r1=2, r2=0, h=3),
+    torus(major=3, minor=1); use argument names exactly as spelled
+  combine: a + b (union), a - b (difference), a & b (intersection); also union(), difference(),
+    intersection()
+  place: a |> at(x, y, z), a |> rotate(x=90) (degrees, about x then y then z, about the origin), a |> scale(2)
+Every primitive sits on the build plate with its base at z = 0, and the finished part is CUT at
+z = 0, so sphere(r=1) |> at(0, 0, -1) keeps only the upper half. Example, the unit-sphere
+octant: (sphere(r=1) |> at(0, 0, -1)) & (box(1, 1, 1) |> at(0.5, 0.5, 0)) with center [0.5, 0.5, 0.5].
 This is optional and additive; still save figure_1.png and call p2s.finish."""
 
 
