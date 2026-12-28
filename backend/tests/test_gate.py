@@ -153,3 +153,15 @@ def test_preflight_lists_what_is_owed():
     owed = " ".join(preflight(a, {"measurements": [], "controls": [], "verdict": None}))
     assert "'k'" in owed and "p2s.control" in owed and "finish" in owed
     assert preflight(a, data([m("k", 1.0)])) == []
+
+
+def test_control_that_repeats_a_check_measurement_is_not_valid():
+    j = judge(spec(C1), data([m("k", -0.49, 0.01)], controls=[ctl(measured=-0.49, known=-0.5)]))
+    assert not j.controls[0].valid and "repeats C1" in j.controls[0].flags
+    assert j.verdict == "inconclusive"
+    assert any("not an independent known answer" in r for r in j.reasons)
+
+
+def test_zero_valued_control_is_not_treated_as_a_repeat():
+    j = judge(spec(C1), data([m("k", 0.0, 0.01)], controls=[ctl(measured=0.0, known=0.0)]))
+    assert "repeats C1" not in j.controls[0].flags

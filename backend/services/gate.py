@@ -127,6 +127,18 @@ def _judge_control(raw: dict[str, Any]) -> ControlRow:
     return row
 
 
+def _flag_repeats(controls: list[ControlRow], rows: list[CheckRow]) -> None:
+    # A control that reports a check's own measurement is not an independent known answer.
+    for c in controls:
+        if c.measured is None or c.measured == 0:
+            continue
+        for r in rows:
+            if r.measured is not None and math.isclose(c.measured, r.measured, rel_tol=1e-9):
+                c.valid = False
+                c.flags.append(f"repeats {r.id}")
+                break
+
+
 def judge(analysis: Analysis, checks_json: dict[str, Any] | None) -> Judgement:
     j = Judgement()
     if not analysis.checks:
@@ -145,9 +157,15 @@ def judge(analysis: Analysis, checks_json: dict[str, Any] | None) -> Judgement:
             check_reasons.append((row.status, reason))
 
     j.controls = [_judge_control(c) for c in data.get("controls") or [] if isinstance(c, dict)]
+    _flag_repeats(j.controls, j.rows)
     control_reasons: list[str] = []
     for c in j.controls:
-        if "too_loose" in c.flags:
+        repeat = next((f for f in c.flags if f.startswith("repeats ")), None)
+        if repeat:
+            control_reasons.append(
+                f"control {c.name} {repeat}'s measurement, so it is not an independent known answer"
+            )
+        elif "too_loose" in c.flags:
             control_reasons.append(
                 f"control {c.name} too loose: tolerance > 10% of the known value"
             )
