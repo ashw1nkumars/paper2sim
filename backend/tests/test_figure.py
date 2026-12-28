@@ -20,7 +20,7 @@ from services import pipeline as tasks
 from services.figure import gate
 from services.figure.render import Layout, Rect, render
 from services.llm.mock import _FIGURE_JSON
-from tests.test_pipeline import PAPER, Scripted, _setup
+from tests.test_pipeline import PAPER, Scripted, _setup, run
 
 
 def spec_of(ids, rels=(), direction="LR", groups=None, labels=None):
@@ -281,7 +281,7 @@ def test_parse_figure_is_defensive():
 
 def test_pipeline_writes_the_figure(monkeypatch):
     jobs = _setup(monkeypatch, "fig1")
-    assert tasks.run_pipeline.apply(args=["fig1"]).get() == "completed"
+    run(jobs, "fig1")
     job = jobs["fig1"]
     assert job.figure == "fig1/method.svg"
     assert (Path(get_settings().artifacts_dir) / job.figure).is_file()
@@ -293,7 +293,7 @@ def test_garbage_figure_does_not_fail_the_job(monkeypatch):
     jobs = _setup(monkeypatch, "fig2")
     provider = Scripted(figure=["this is not json"])
     monkeypatch.setattr(tasks, "get_provider", lambda: provider)
-    assert tasks.run_pipeline.apply(args=["fig2"]).get() == "completed"
+    run(jobs, "fig2")
     job = jobs["fig2"]
     assert job.status == JobStatus.completed and job.verdict == "supported"
     assert job.figure is None
@@ -311,7 +311,7 @@ def test_provider_error_in_the_figure_step_is_recorded(monkeypatch):
             return super().complete(system, user)
 
     monkeypatch.setattr(tasks, "get_provider", lambda: Boom())
-    assert tasks.run_pipeline.apply(args=["fig3"]).get() == "completed"
+    run(jobs, "fig3")
     job = jobs["fig3"]
     assert job.figure is None and any("rate limited" in i for i in job.figure_issues)
 
@@ -322,7 +322,7 @@ def test_dangling_relation_is_repaired_on_the_re_ask(monkeypatch):
     broken["relations"].append({"from": "c1", "to": "c99", "label": ""})
     provider = Scripted(figure=[json.dumps(broken), _FIGURE_JSON])
     monkeypatch.setattr(tasks, "get_provider", lambda: provider)
-    assert tasks.run_pipeline.apply(args=["fig4"]).get() == "completed"
+    run(jobs, "fig4")
     job = jobs["fig4"]
     asks = [u for t, u in provider.calls if t == "figure"]
     assert len(asks) == 2 and "c99" in asks[1]

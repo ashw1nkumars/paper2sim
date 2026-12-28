@@ -47,6 +47,19 @@ def _setup(monkeypatch, job_id: str, text: str = PAPER) -> dict[str, JobRecord]:
     return jobs
 
 
+def run(jobs: dict[str, JobRecord], job_id: str) -> str:
+    """Run the pipeline; a failed run reports why instead of a bare status."""
+    outcome = tasks.run_pipeline.apply(args=[job_id]).get()
+    job = jobs[job_id]
+    ex = job.execution
+    assert outcome == "completed", (
+        f"{job_id} ended {outcome}: error={job.error!r} attempt={ex and ex.attempt} "
+        f"rc={ex and ex.returncode} timed_out={ex and ex.timed_out} "
+        f"stderr={(ex.stderr[-800:] if ex else '')!r}"
+    )
+    return outcome
+
+
 class Scripted(MockProvider):
     """The mock, with per-task overrides and a call log."""
 
@@ -105,7 +118,7 @@ def test_pipeline_repairs_a_script_that_omits_a_check(monkeypatch):
     provider = Scripted(generate=[broken])
     monkeypatch.setattr(tasks, "get_provider", lambda: provider)
 
-    assert tasks.run_pipeline.apply(args=["job2"]).get() == "completed"
+    run(jobs, "job2")
     final = jobs["job2"]
 
     repairs = [u for t, u in provider.calls if t == "repair"]
@@ -125,7 +138,7 @@ def test_gate_overrides_a_script_that_claims_too_much(monkeypatch):
         tasks, "get_provider", lambda: Scripted(generate=[f"```python\n{lying}\n```"])
     )
 
-    assert tasks.run_pipeline.apply(args=["job3"]).get() == "completed"
+    run(jobs, "job3")
     final = jobs["job3"]
     assert final.verdict_claimed == "supported"
     assert final.verdict == "refuted"
@@ -139,7 +152,7 @@ def test_bad_spec_is_re_asked_once_then_frozen(monkeypatch):
     provider = Scripted(analyze=[json.dumps(bad), _ANALYSIS_JSON])
     monkeypatch.setattr(tasks, "get_provider", lambda: provider)
 
-    assert tasks.run_pipeline.apply(args=["job4"]).get() == "completed"
+    run(jobs, "job4")
     final = jobs["job4"]
 
     asks = [u for t, u in provider.calls if t == "analyze"]
@@ -170,7 +183,7 @@ def test_repair_asks_for_undecided_choices_and_unmeasured_reported_numbers(monke
     provider = Scripted(generate=[broken])
     monkeypatch.setattr(tasks, "get_provider", lambda: provider)
 
-    assert tasks.run_pipeline.apply(args=["job6"]).get() == "completed"
+    run(jobs, "job6")
     repairs = [u for t, u in provider.calls if t == "repair"]
     assert len(repairs) == 1 and "open choices were not decided: U1, U2" in repairs[0]
     assert "Open choices (one p2s.decide each" in repairs[0]
