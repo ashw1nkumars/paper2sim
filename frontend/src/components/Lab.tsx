@@ -4,7 +4,7 @@ import { isTerminal, verdictKind } from "../lib/pipeline";
 import CodeView, { type CodeLine } from "./CodeView";
 import Scene3D from "./Scene3D";
 
-type Tab = "result" | "checks" | "repro" | "3d" | "code" | "log";
+type Tab = "result" | "method" | "checks" | "repro" | "3d" | "code" | "log";
 
 function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -398,6 +398,63 @@ function Log({ job }: { job: Job }) {
   );
 }
 
+function Method({ job }: { job: Job }) {
+  const spec = job.figure_spec;
+  const comps = spec?.components ?? [];
+  const reading = comps.map((c) => c.label);
+  const issues = job.figure_issues ?? [];
+  if (!job.figure) {
+    return (
+      <Empty title="No method figure">
+        {issues.length ? "The figure could not be drawn for this run." : "This run predates the method figure."}
+      </Empty>
+    );
+  }
+  return (
+    <div className="checks">
+      <section aria-labelledby="method-fig">
+        <h2 className="eyebrow" id="method-fig">
+          Method
+        </h2>
+        <div className="method-card">
+          <img
+            src={artifactUrl(job.figure)}
+            alt={`Method figure: ${reading.join(", ")}`}
+            className="method-img"
+          />
+        </div>
+        <p>
+          <a className="repro-download" href={artifactUrl(job.figure)} download={`method-${job.id}.svg`}>
+            Download SVG
+          </a>
+        </p>
+        {issues.length > 0 && (
+          <ul className="checks-note method-issues">
+            {issues.map((m, i) => (
+              <li key={i}>{m}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-labelledby="method-parts">
+        <h2 className="eyebrow" id="method-parts">
+          Components
+        </h2>
+        <ul className="repro-list">
+          {comps.map((c) => (
+            <li key={c.id}>
+              <p>
+                <strong>{c.id}</strong> {c.label} <span className="repro-reason">({c.kind})</span>
+              </p>
+              {c.quote && <p className="repro-decision repro-reason">&ldquo;{c.quote}&rdquo;</p>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
 export default function Lab({ job }: { job: Job | null }) {
   const [tab, setTab] = useState<Tab>("result");
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -405,6 +462,7 @@ export default function Lab({ job }: { job: Job | null }) {
 
   const tabs: { id: Tab; label: string; enabled: boolean }[] = [
     { id: "result", label: "Result", enabled: true },
+    { id: "method", label: "Method", enabled: !!job?.figure },
     { id: "checks", label: "Checks", enabled: !!job?.judgement },
     { id: "repro", label: "Reproduction", enabled: !!job?.reproduction },
     { id: "3d", label: "3D", enabled: !!scene },
@@ -462,6 +520,8 @@ export default function Lab({ job }: { job: Job | null }) {
           <Empty title="Loading run" />
         ) : active === "result" ? (
           <Result job={job} />
+        ) : active === "method" ? (
+          <Method job={job} />
         ) : active === "checks" ? (
           <Checks job={job} />
         ) : active === "repro" ? (
