@@ -50,6 +50,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
+from matplotlib.ticker import FuncFormatter, NullLocator
 
 import p2s
 
@@ -92,11 +93,14 @@ fig1.savefig("figure_1.png", dpi=120, bbox_inches="tight")
 plt.close(fig1)
 
 # --- Figure 2: animated convergence of one run to pi ------------------------
-ns = np.unique(np.logspace(1, np.log10(N), 60).astype(int))
+ns = np.unique(np.logspace(1, np.log10(N), 40).astype(int))
 running = np.array([6.0 * inside[:n].mean() for n in ns])
 fig2, ax2 = plt.subplots(figsize=(7, 4.5))
 ax2.axhline(np.pi, color="#16a34a", lw=2, ls="--", label="true pi")
 ax2.set_xscale("log")
+# Plain labels and no minor ticks: both are redrawn on every frame and dominated the runtime.
+ax2.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
+ax2.xaxis.set_minor_locator(NullLocator())
 ax2.set_xlim(ns.min(), ns.max())
 ax2.set_ylim(2.6, 3.7)
 ax2.set_xlabel("number of samples (log scale)")
