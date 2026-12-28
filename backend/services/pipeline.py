@@ -8,17 +8,54 @@ along in real time.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import store
 from core.config import get_settings
-from helpers.parsing import claimed_verdict, extract_code, parse_analysis
-from models.job import ExecutionResult, JobStatus, Judgement
+from helpers.parsing import claimed_verdict, extract_code, parse_analysis, parse_figure
+from models.job import ExecutionResult, JobRecord, JobStatus, Judgement
 from services import gate, reproduction, spec
+from services.figure import gate as figure_gate
+from services.figure.render import render
 from services.ingest import get_text
 from services.llm import get_provider, prompts
 from services.sandbox import run_code
 from worker import celery_app
 
 _settings = get_settings()
+
+
+def _build_figure(provider, job: JobRecord, analysis, paper_text: str) -> None:
+    """Draw the paper's method. Never raises: a figure problem must not fail the job."""
+    try:
+        fig = parse_figure(
+            provider.complete(prompts.FIGURE_SYSTEM, prompts.figure_user(analysis, paper_text))
+        )
+        problems = figure_gate.errors(figure_gate.check_spec(fig))
+        if problems:
+            fig = parse_figure(
+                provider.complete(
+                    prompts.FIGURE_SYSTEM,
+                    prompts.figure_retry_user(analysis, paper_text, [p.message for p in problems]),
+                )
+            )
+            problems = figure_gate.errors(figure_gate.check_spec(fig))
+        job.figure_spec = fig
+        if problems:
+            job.figure_issues = [str(p) for p in problems]
+            return
+        svg, layout = render(fig)
+        found = figure_gate.check_artifact(fig, svg, layout, paper_text)
+        job.figure_issues = [str(i) for i in found]
+        if figure_gate.errors(found):
+            return
+        out = Path(_settings.artifacts_dir) / job.id / "method.svg"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(svg, encoding="utf-8")
+        job.figure = f"{job.id}/method.svg"
+    except Exception as exc:  # noqa: BLE001 - the figure is optional
+        job.figure = None
+        job.figure_issues.append(f"error: the figure step failed: {type(exc).__name__}: {exc}")
 
 
 @celery_app.task(name="pipeline.run", bind=True)
@@ -55,6 +92,10 @@ def run_pipeline(self, job_id: str) -> str:  # noqa: ARG001 (self required by bi
         job.spec_issues = issues
         job.spec_hash = spec.spec_hash(analysis)
         job.spec_frozen_at = store.now_iso()
+        store.save_job(job)
+
+        # 2b. Method figure (optional, never fails the job) -----------------
+        _build_figure(provider, job, analysis, paper_text)
         store.save_job(job)
 
         # 3. Generate --------------------------------------------------------
