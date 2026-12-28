@@ -26,6 +26,42 @@ jobs:
           LLM_PROVIDER: mock
         run: pytest
 
+  solids:
+    runs-on: ubuntu-latest
+    env:
+      V3D_REV: 08ce7c059928f80ae6124e6a827239db70812817
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cache the v3d binary
+        id: v3d-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/v3d-bin
+          key: v3d-${{ env.V3D_REV }}
+      - name: Build v3d
+        if: steps.v3d-cache.outputs.cache-hit != 'true'
+        run: >
+          cargo install --locked --root ~/v3d-bin
+          --git https://github.com/ashw1nkumars/v3dprinter
+          --rev "$V3D_REV" v3d-cli
+      - name: Install dependencies
+        working-directory: backend
+        run: pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        working-directory: backend
+        run: ruff check .
+      - name: Test (pytest -m v3d)
+        working-directory: backend
+        env:
+          LLM_PROVIDER: mock
+          V3D_BIN: /home/runner/v3d-bin/bin/v3d
+        run: pytest -m v3d
+
   frontend:
     runs-on: ubuntu-latest
     steps:
