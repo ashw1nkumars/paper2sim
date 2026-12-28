@@ -1,8 +1,8 @@
 """Shared client for OpenAI-compatible chat-completions APIs (Groq, Cerebras, ...).
 
-Keeps provider files tiny: they just supply a base URL, key, and model. Includes a
-small backoff on 429 and surfaces the response body in errors (the useful
-rate-limit / validation detail lives there, not in the status line).
+Keeps provider files tiny: they just supply a base URL, key, and model. Backs off
+and retries on 429, 5xx and network timeouts, and surfaces the response body in
+errors (the useful rate-limit / validation detail lives there, not in the status line).
 """
 
 from __future__ import annotations
@@ -11,7 +11,8 @@ import time
 
 import httpx
 
-_MAX_RETRIES = 3
+_MAX_RETRIES = 4
+_RETRY_STATUS = {429, 500, 502, 503, 504}
 
 
 def chat_complete(
@@ -35,8 +36,15 @@ def chat_complete(
 
     resp: httpx.Response | None = None
     for attempt in range(_MAX_RETRIES):
-        resp = httpx.post(base_url, headers=headers, json=payload, timeout=timeout)
-        if resp.status_code == 429 and attempt < _MAX_RETRIES - 1:
+        last = attempt == _MAX_RETRIES - 1
+        try:
+            resp = httpx.post(base_url, headers=headers, json=payload, timeout=timeout)
+        except (httpx.TimeoutException, httpx.TransportError):
+            if last:
+                raise
+            time.sleep(5.0 * (attempt + 1))
+            continue
+        if resp.status_code in _RETRY_STATUS and not last:
             retry_after = resp.headers.get("retry-after", "")
             if retry_after.replace(".", "", 1).isdigit():
                 delay = float(retry_after)
