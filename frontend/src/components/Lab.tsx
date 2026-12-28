@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
-import { artifactUrl, type CheckStatus, type Job } from "../lib/api";
+import { artifactUrl, reproductionUrl, type CheckStatus, type Job, type ReproStatus } from "../lib/api";
 import { isTerminal, verdictKind } from "../lib/pipeline";
 import CodeView, { type CodeLine } from "./CodeView";
 import Scene3D from "./Scene3D";
 
-type Tab = "result" | "checks" | "3d" | "code" | "log";
+type Tab = "result" | "checks" | "repro" | "3d" | "code" | "log";
 
 function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -209,6 +209,158 @@ function Checks({ job }: { job: Job }) {
   );
 }
 
+const REPRO_TEXT: Record<ReproStatus, string> = {
+  match: "match",
+  mismatch: "mismatch",
+  unclear: "unclear",
+  not_measured: "not measured",
+  not_comparable: "not comparable",
+};
+
+function signed(x: number): string {
+  return `${x > 0 ? "+" : ""}${num(x, 4)}`;
+}
+
+function Reproduction({ job }: { job: Job }) {
+  const rep = job.reproduction;
+  if (!rep) return <Empty title="No reproduction report">This run predates the reproduction report.</Empty>;
+  return (
+    <div className="checks">
+      <section aria-labelledby="repro-headline">
+        <h2 className="eyebrow" id="repro-headline">
+          Reproduction
+        </h2>
+        <p className="repro-headline">{rep.headline}</p>
+        <p>
+          <a className="repro-download" href={reproductionUrl(job.id)} download>
+            Download REPRODUCTION.md
+          </a>
+        </p>
+      </section>
+
+      <section aria-labelledby="repro-table">
+        <h2 className="eyebrow" id="repro-table">
+          Paper vs measured
+        </h2>
+        {rep.rows.length === 0 ? (
+          <p className="checks-note">The paper reported no numbers the simulation could reproduce.</p>
+        ) : (
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Reproduction table">
+            <table className="checks-table">
+              <caption className="sr-only">Numbers the paper reports next to what the simulation measured</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Quantity</th>
+                  <th scope="col">Paper</th>
+                  <th scope="col">Ours (2s)</th>
+                  <th scope="col">Difference</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Where</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rep.rows.map((r) => (
+                  <tr key={r.id}>
+                    <th scope="row">
+                      {r.id} {r.quantity}
+                    </th>
+                    <td className="num" data-label="Paper">
+                      {num(r.paper_value)}
+                      {r.unit && ` ${r.unit}`}
+                    </td>
+                    <td className="num" data-label="Ours (2s)">
+                      {r.measured == null ? "not measured" : withError(r.measured, r.stderr)}
+                    </td>
+                    <td className="num" data-label="Difference">
+                      {r.diff == null
+                        ? "n/a"
+                        : `${signed(r.diff)}${r.rel_diff == null ? "" : ` (${signed(r.rel_diff * 100)}%)`}`}
+                    </td>
+                    <td data-label="Status">
+                      <span className={`badge badge-${r.status}`}>{REPRO_TEXT[r.status]}</span>
+                      <span className="repro-note">
+                        tolerance {num(r.tolerance, 3)}
+                        {r.default_tolerance && " (default)"}
+                        {r.untraced && ", untraced quote"}
+                        {r.note && `, ${r.note}`}
+                      </span>
+                    </td>
+                    <td className="wrap" data-label="Where">{r.where || "n/a"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="repro-choices">
+        <h2 className="eyebrow" id="repro-choices">
+          Open choices and decisions
+        </h2>
+        {rep.choices.length === 0 && rep.extra_decisions.length === 0 ? (
+          <p className="checks-note">The paper left no choices open.</p>
+        ) : (
+          <ul className="repro-list">
+            {rep.choices.map((c, i) => (
+              <li key={c.id}>
+                <p>
+                  <strong>{c.id}</strong> {c.question}
+                </p>
+                <p className="repro-decision">
+                  <span aria-hidden="true">{"\u2192"}</span> <strong>D{i + 1}</strong>{" "}
+                  {c.decided ? (
+                    <>
+                      {c.choice}
+                      {c.reason && <span className="repro-reason">, {c.reason}</span>}
+                    </>
+                  ) : (
+                    <span className="badge badge-unclear">undecided</span>
+                  )}
+                </p>
+              </li>
+            ))}
+            {rep.extra_decisions.map((c) => (
+              <li key={c.id}>
+                <p>
+                  <strong>{c.id}</strong> extra decision (no matching open choice)
+                </p>
+                <p className="repro-decision">
+                  {c.choice}
+                  {c.reason && <span className="repro-reason">, {c.reason}</span>}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="repro-deviations">
+        <h2 className="eyebrow" id="repro-deviations">
+          Deviations
+        </h2>
+        {rep.deviations.length === 0 ? (
+          <p className="checks-note">No deviations were recorded.</p>
+        ) : (
+          <ul className="repro-list">
+            {rep.deviations.map((d, i) => (
+              <li key={`${i}-${d.text}`}>
+                <p>
+                  {d.text}{" "}
+                  <span className={`badge ${d.comparable ? "badge-match" : "badge-not_comparable"}`}>
+                    {d.comparable ? "comparable" : "not comparable"}
+                  </span>
+                </p>
+                {d.reason && <p className="repro-reason">{d.reason}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
 function Code({ job }: { job: Job }) {
   if (!job.code) return <Empty title="No code yet">The simulation script shows up once it has been written.</Empty>;
   const lines: CodeLine[] = job.code.replace(/\n$/, "").split("\n").map((text) => ({ text }));
@@ -252,6 +404,7 @@ export default function Lab({ job }: { job: Job | null }) {
   const tabs: { id: Tab; label: string; enabled: boolean }[] = [
     { id: "result", label: "Result", enabled: true },
     { id: "checks", label: "Checks", enabled: !!job?.judgement },
+    { id: "repro", label: "Reproduction", enabled: !!job?.reproduction },
     { id: "3d", label: "3D", enabled: !!scene },
     { id: "code", label: "Code", enabled: !!job?.code },
     { id: "log", label: "Log", enabled: !!(job?.execution?.stdout || job?.execution?.stderr) },
@@ -309,6 +462,8 @@ export default function Lab({ job }: { job: Job | null }) {
           <Result job={job} />
         ) : active === "checks" ? (
           <Checks job={job} />
+        ) : active === "repro" ? (
+          <Reproduction job={job} />
         ) : active === "3d" && scene ? (
           <Scene3D url={artifactUrl(scene)} />
         ) : active === "code" ? (
