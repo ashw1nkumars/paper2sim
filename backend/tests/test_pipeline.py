@@ -84,12 +84,18 @@ def test_pipeline_end_to_end_with_mock(monkeypatch):
     assert len(final.spec_hash) == 64 and final.spec_frozen_at
     assert final.spec_issues == []
     assert [c.id for c in final.analysis.checks] == ["C1", "C2"]
-    assert final.execution.checks and final.execution.checks["version"] == 1
+    assert final.execution.checks and final.execution.checks["version"] == 2
     j = final.judgement
     assert j and j.verdict == "supported"
     assert [r.status for r in j.rows] == ["pass", "pass"]
     assert j.controls and j.controls[0].passed and j.controls[0].valid
     assert final.summary
+    rep = final.reproduction
+    assert rep and [r.id for r in rep.rows] == ["R1"]
+    assert rep.rows[0].status == "match" and rep.rows[0].measured is not None
+    assert [(c.id, c.decided) for c in rep.choices] == [("U1", True), ("U2", True)]
+    assert rep.extra_decisions == []
+    assert [d.comparable for d in rep.deviations] == [True]
 
 
 def test_pipeline_repairs_a_script_that_omits_a_check(monkeypatch):
@@ -155,3 +161,17 @@ def test_invalid_spec_that_stays_invalid_is_inconclusive(monkeypatch):
     assert len([1 for t, _ in provider.calls if t == "analyze"]) == 2
     assert final.verdict == "inconclusive"
     assert any(i.severity == "error" for i in final.spec_issues)
+
+
+def test_repair_asks_for_undecided_choices_and_unmeasured_reported_numbers(monkeypatch):
+    jobs = _setup(monkeypatch, "job6")
+    lines = [ln for ln in _SIMULATION_CODE.splitlines() if "p2s.decide(" not in ln]
+    broken = "```python\n" + "\n".join(lines) + "\n```"
+    provider = Scripted(generate=[broken])
+    monkeypatch.setattr(tasks, "get_provider", lambda: provider)
+
+    assert tasks.run_pipeline.apply(args=["job6"]).get() == "completed"
+    repairs = [u for t, u in provider.calls if t == "repair"]
+    assert len(repairs) == 1 and "open choices were not decided: U1, U2" in repairs[0]
+    assert "Open choices (one p2s.decide each" in repairs[0]
+    assert jobs["job6"].verdict == "supported"

@@ -3,7 +3,7 @@
 import json
 
 from helpers.parsing import claimed_verdict, parse_analysis
-from models.job import Analysis, Check, ExecutionResult, JobRecord
+from models.job import Analysis, Check, ExecutionResult, JobRecord, OpenChoice, ReportedNumber
 from services.spec import lint_spec, spec_hash
 
 PAPER = "The error shrinks   at a rate\nproportional to 1/sqrt(N)."
@@ -115,3 +115,75 @@ def test_claimed_verdict_prefers_checks_json():
     assert claimed_verdict(ex) == "refuted"
     assert claimed_verdict(ExecutionResult(result_json={"verdict": "supported"})) == "supported"
     assert claimed_verdict(None) == ""
+
+
+def _rep(**kw) -> ReportedNumber:
+    base = dict(id="R1", quantity="k", value=-0.5, quote="error shrinks at a rate")
+    return ReportedNumber(**(base | kw))
+
+
+def lint_rep(rs=(), us=()):
+    a = Analysis(claim="c", checks=[ok()], reported_numbers=list(rs), open_choices=list(us))
+    return lint_spec(a, PAPER)
+
+
+def test_clean_report_fields_have_no_issues():
+    assert lint_rep([_rep()], [OpenChoice(id="U1", question="n not stated")]) == []
+
+
+def test_report_lint_errors_and_warnings():
+    issues = lint_rep(
+        [_rep(), _rep(), _rep(id="R2", quantity=" "), _rep(id="R3", tolerance=0.0)],
+        [
+            OpenChoice(id="U1", question="q"),
+            OpenChoice(id="U1", question="q"),
+            OpenChoice(id="U2", question=""),
+        ],
+    )
+    msgs = {(i.severity, i.check_id, i.message.split(":")[0]) for i in issues}
+    assert ("error", "R1", "duplicate id 'R1'") in msgs
+    assert ("error", "R2", "empty quantity") in msgs
+    assert ("error", "R3", "tolerance must be greater than 0 when given") in msgs
+    assert ("error", "U1", "duplicate id 'U1'") in msgs
+    assert ("error", "U2", "empty question") in msgs
+
+
+def test_untraced_reported_quote_is_only_a_warning():
+    issues = lint_rep(
+        [_rep(quote="made up sentence")], [OpenChoice(id="U1", question="q", quote="nope")]
+    )
+    assert [(i.severity, i.check_id) for i in issues] == [("warning", "R1"), ("warning", "U1")]
+
+
+def test_reported_quantity_may_equal_a_check_quantity():
+    assert lint_rep([_rep(quantity="k")]) == []
+
+
+def test_parse_analysis_reads_reported_numbers_defensively():
+    a = parse_analysis(
+        json.dumps(
+            {
+                "claim": "c",
+                "checks": [],
+                "reported_numbers": [
+                    {"quantity": "q", "value": 2, "tolerance": "x"},
+                    {"quantity": "bad", "value": "NaN"},
+                    "junk",
+                ],
+                "open_choices": [{"question": "n?"}, 3],
+            }
+        )
+    )
+    assert [(r.id, r.value, r.tolerance) for r in a.reported_numbers] == [("R1", 2.0, None)]
+    assert [(u.id, u.question) for u in a.open_choices] == [("U1", "n?")]
+    assert parse_analysis(json.dumps({"claim": "c", "reported_numbers": 5})).reported_numbers == []
+
+
+def test_old_job_record_without_report_fields_validates():
+    old = {"claim": "c", "why_it_matters": "", "simulation_plan": ""}
+    assert Analysis.model_validate(old).reported_numbers == []
+    job = JobRecord.model_validate(
+        {"id": "x", "source_kind": "text", "created_at": "t", "updated_at": "t", "analysis": old}
+    )
+    assert job.reproduction is None
+    assert job.analysis.open_choices == []

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 
 from models.job import Analysis, SpecIssue
@@ -31,6 +32,7 @@ def lint_spec(analysis: Analysis, paper_text: str) -> list[SpecIssue]:
         return issues
 
     paper = _norm(paper_text)
+    _lint_report(analysis, paper, issues)
     seen: set[str] = set()
     for c in analysis.checks:
         if c.id in seen:
@@ -71,6 +73,36 @@ def lint_spec(analysis: Analysis, paper_text: str) -> list[SpecIssue]:
                 )
             )
     return issues
+
+
+def _lint_report(analysis: Analysis, paper: str, issues: list[SpecIssue]) -> None:
+    def add(severity: str, rid: str, msg: str) -> None:
+        issues.append(SpecIssue(severity=severity, check_id=rid, message=msg))  # type: ignore[arg-type]
+
+    def untraced(rid: str, quote: str) -> None:
+        if quote and _norm(quote) not in paper:
+            add("warning", rid, "untraced: the quote does not occur in the paper text")
+
+    seen: set[str] = set()
+    for r in analysis.reported_numbers:
+        if r.id in seen:
+            add("error", r.id, f"duplicate id {r.id!r}")
+        seen.add(r.id)
+        if not r.quantity.strip():
+            add("error", r.id, "empty quantity")
+        if not math.isfinite(r.value):
+            add("error", r.id, "value is not finite")
+        if r.tolerance is not None and not (math.isfinite(r.tolerance) and r.tolerance > 0):
+            add("error", r.id, "tolerance must be greater than 0 when given")
+        untraced(r.id, r.quote)
+    seen = set()
+    for u in analysis.open_choices:
+        if u.id in seen:
+            add("error", u.id, f"duplicate id {u.id!r}")
+        seen.add(u.id)
+        if not u.question.strip():
+            add("error", u.id, "empty question")
+        untraced(u.id, u.quote)
 
 
 def errors(issues: list[SpecIssue]) -> list[SpecIssue]:
