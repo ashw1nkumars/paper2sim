@@ -150,10 +150,12 @@ def judge(analysis: Analysis, checks_json: dict[str, Any] | None) -> Judgement:
         elif "incomplete" in c.flags:
             control_reasons.append(f"control {c.name} is incomplete")
         elif not c.passed:
-            control_reasons.append(
-                f"control {c.name} failed: measured {_fmt(c.measured or 0)}"
-                f" vs known {_fmt(c.known or 0)}"
-            )
+            s = abs(c.stderr or 0.0)
+            if _Z * s > (c.tol or 0.0):
+                why = f"2s = {_fmt(_Z * s)} > tolerance {_fmt(c.tol or 0)}"
+            else:
+                why = f"measured {_fmt(c.measured or 0)} vs known {_fmt(c.known or 0)}"
+            control_reasons.append(f"control {c.name} failed: {why}")
     control_ok = any(c.valid and c.passed for c in j.controls)
     if not j.controls:
         control_reasons.append("no control recorded")

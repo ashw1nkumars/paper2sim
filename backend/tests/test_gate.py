@@ -91,6 +91,7 @@ def test_control_recomputed_ignores_script_flags():
 def test_control_noise_too_large_fails():
     j = judge(spec(C1), data([m("k", -0.5, 0.01)], controls=[ctl(stderr=0.04)]))  # 2s > tol
     assert not j.controls[0].passed
+    assert any("2s = 0.08 > tolerance 0.05" in r for r in j.reasons)
 
 
 def test_not_covered():

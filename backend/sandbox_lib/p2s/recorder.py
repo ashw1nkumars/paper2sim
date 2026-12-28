@@ -20,7 +20,11 @@ def _num(value: Any, note_into: list[str], label: str) -> float | None:
     """Coerce numpy/mpmath/int scalars to float. NaN and inf become None with a note."""
     if value is None:
         return None
-    out = float(value)
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        note_into.append(f"{label} was not a number ({type(value).__name__}); recorded as null")
+        return None
     if not math.isfinite(out):
         note_into.append(f"{label} was {out}; recorded as null")
         return None
