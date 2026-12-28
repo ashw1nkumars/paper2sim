@@ -1,0 +1,201 @@
+"""The gate: plain, deterministic code that judges a run against the frozen spec.
+
+The script only makes a claim. The verdict comes from the spec and the measured
+numbers alone, with no LLM in the loop."""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from models.job import Analysis, Check, CheckRow, ControlRow, Judgement
+
+_Z = 2.0  # error bars are +/- 2 standard errors
+_CONTROL_MAX_REL_TOL = 0.1
+
+
+def _fnum(v: Any) -> float | None:
+    if isinstance(v, bool) or not isinstance(v, int | float):
+        return None
+    return float(v) if math.isfinite(v) else None
+
+
+def _fmt(x: float) -> str:
+    return f"{x:.3g}"
+
+
+def _rule(c: Check) -> str:
+    if c.kind == "equals":
+        return f"= {_fmt(c.expected or 0)} +/- {_fmt(c.tolerance or 0)}"
+    if c.kind == "less_than":
+        return f"< {_fmt(c.expected or 0)}"
+    if c.kind == "greater_than":
+        return f"> {_fmt(c.expected or 0)}"
+    lo, hi = (c.bounds or [0, 0])[:2]
+    return f"in [{_fmt(lo)}, {_fmt(hi)}]"
+
+
+def _two_sided(m: float, s: float, e: float, t: float) -> str:
+    if _Z * s > t:
+        return "underpowered"
+    d = abs(m - e)
+    if d <= t:
+        return "pass"
+    if d > t + _Z * s:
+        return "fail"
+    return "borderline"
+
+
+def _status(c: Check, m: float, s: float) -> str:
+    if c.kind == "equals":
+        return _two_sided(m, s, c.expected or 0.0, c.tolerance or 0.0)
+    if c.kind == "between":
+        lo, hi = (c.bounds or [0.0, 0.0])[:2]
+        return _two_sided(m, s, (lo + hi) / 2, (hi - lo) / 2)
+    e = c.expected or 0.0
+    if c.kind == "less_than":
+        if m + _Z * s < e:
+            return "pass"
+        return "fail" if m - _Z * s > e else "borderline"
+    if m - _Z * s > e:
+        return "pass"
+    return "fail" if m + _Z * s < e else "borderline"
+
+
+def _judge_check(c: Check, meas: dict[str, dict[str, Any]]) -> tuple[CheckRow, str | None]:
+    row = CheckRow(
+        id=c.id, statement=c.statement, quantity=c.quantity, rule=_rule(c), status="not_covered"
+    )
+    m = meas.get(c.quantity)
+    value = _fnum(m.get("value")) if m else None
+    if value is None:
+        why = "was not measured" if m is None else "was recorded without a finite value"
+        return row, f"{c.id} not covered: {c.quantity!r} {why}"
+
+    exact = bool(m.get("exact"))
+    stderr = _fnum(m.get("stderr"))
+    row.measured = value
+    row.stderr = 0.0 if exact else stderr
+    if stderr is None and not exact:
+        row.flags.append("no_error_bar")
+    s = 0.0 if exact or stderr is None else abs(stderr)
+    row.status = _status(c, value, s)
+
+    reason: str | None = None
+    if row.status == "underpowered":
+        reason = f"{c.id} underpowered: 2s = {_fmt(_Z * s)} > tolerance {_fmt(c.tolerance or 0)}"
+        if c.kind == "between":
+            lo, hi = (c.bounds or [0.0, 0.0])[:2]
+            reason = f"{c.id} underpowered: 2s = {_fmt(_Z * s)} > half-width {_fmt((hi - lo) / 2)}"
+    elif row.status == "fail":
+        reason = f"{c.id} failed: measured {_fmt(value)} vs rule {row.rule}"
+    elif row.status == "borderline":
+        reason = (
+            f"{c.id} borderline: measured {_fmt(value)} +/- {_fmt(_Z * s)} straddles {row.rule}"
+        )
+    if "no_error_bar" in row.flags:
+        extra = f"{c.id} has no error bar (judged with s = 0)"
+        reason = f"{reason}; {extra}" if reason else extra
+    return row, reason
+
+
+def _judge_control(raw: dict[str, Any]) -> ControlRow:
+    measured, known, tol = (
+        _fnum(raw.get("measured")),
+        _fnum(raw.get("known")),
+        _fnum(raw.get("tol")),
+    )
+    stderr = _fnum(raw.get("stderr"))
+    row = ControlRow(
+        name=str(raw.get("name", "")), measured=measured, known=known, tol=tol, stderr=stderr
+    )
+    if measured is None or known is None or tol is None or tol < 0:
+        row.valid = False
+        row.flags.append("incomplete")
+        return row
+    if known != 0 and tol > _CONTROL_MAX_REL_TOL * abs(known):
+        row.valid = False
+        row.flags.append("too_loose")
+    if known == 0:
+        row.flags.append("absolute tolerance")
+    s = abs(stderr) if stderr is not None else 0.0
+    row.passed = abs(measured - known) <= tol and _Z * s <= tol
+    return row
+
+
+def judge(analysis: Analysis, checks_json: dict[str, Any] | None) -> Judgement:
+    j = Judgement()
+    if not analysis.checks:
+        j.reasons.append("the spec has no checks")
+        return j
+    data = checks_json or {}
+    meas = {str(m.get("name")): m for m in data.get("measurements") or [] if isinstance(m, dict)}
+    if checks_json is None:
+        j.reasons.append("no checks.json was produced")
+
+    check_reasons: list[tuple[str, str]] = []  # (status, reason)
+    for c in analysis.checks:
+        row, reason = _judge_check(c, meas)
+        j.rows.append(row)
+        if reason:
+            check_reasons.append((row.status, reason))
+
+    j.controls = [_judge_control(c) for c in data.get("controls") or [] if isinstance(c, dict)]
+    control_reasons: list[str] = []
+    for c in j.controls:
+        if "too_loose" in c.flags:
+            control_reasons.append(
+                f"control {c.name} too loose: tolerance > 10% of the known value"
+            )
+        elif "incomplete" in c.flags:
+            control_reasons.append(f"control {c.name} is incomplete")
+        elif not c.passed:
+            control_reasons.append(
+                f"control {c.name} failed: measured {_fmt(c.measured or 0)}"
+                f" vs known {_fmt(c.known or 0)}"
+            )
+    control_ok = any(c.valid and c.passed for c in j.controls)
+    if not j.controls:
+        control_reasons.append("no control recorded")
+    elif not control_ok and not control_reasons:
+        control_reasons.append("no valid control passed")
+
+    statuses = [r.status for r in j.rows]
+    if control_ok and "fail" in statuses:
+        j.verdict = "refuted"
+        j.reasons += [r for st, r in check_reasons if st == "fail"]
+    elif control_ok and all(st == "pass" for st in statuses):
+        j.verdict = "supported"
+        j.reasons += [r for _, r in check_reasons]  # only no-error-bar notes can remain
+    else:
+        j.verdict = "inconclusive"
+        j.reasons += [r for _, r in check_reasons] + control_reasons
+    return j
+
+
+def preflight(analysis: Analysis, checks_json: dict[str, Any] | None) -> list[str]:
+    """What a run still owes the gate. Empty means the run can be judged."""
+    if checks_json is None:
+        return [
+            "No checks.json was written. Import p2s, record measurements with p2s.measure "
+            "and p2s.control, and end the script with p2s.finish(verdict, explanation)."
+        ]
+    problems: list[str] = []
+    measured = {m.get("name") for m in checks_json.get("measurements") or [] if isinstance(m, dict)}
+    missing = [c.quantity for c in analysis.checks if c.quantity not in measured]
+    if missing:
+        names = ", ".join(repr(q) for q in missing)
+        problems.append(
+            f"These spec quantities were not measured: {names}. Call "
+            "p2s.measure(<exact quantity string>, value, stderr=...) for each."
+        )
+    if not checks_json.get("controls"):
+        problems.append(
+            "No p2s.control was recorded. Run the same code on a case with a known answer "
+            "(the control hint) and call p2s.control(name, measured, known, tol, stderr)."
+        )
+    if checks_json.get("verdict") is None:
+        problems.append(
+            "p2s.finish(verdict, explanation) was never called (or the script crashed)."
+        )
+    return problems

@@ -1,12 +1,14 @@
 """Pure text-parsing helpers for the pipeline: pull code out of an LLM response,
-parse the analysis JSON, and derive a verdict from an execution result."""
+parse the analysis JSON (including its frozen-spec checks), and read the verdict a
+script claimed. The claimed verdict is never the final one; see services/gate.py."""
 
 from __future__ import annotations
 
 import json
+import math
 import re
 
-from models.job import Analysis, ExecutionResult
+from models.job import Analysis, Check, ExecutionResult
 
 _CODE_FENCE = re.compile(r"```(?:python)?\s*\n?(.*?)```", re.DOTALL)
 _CODE_FENCE_OPEN = re.compile(r"```(?:python)?\s*\n(.*)", re.DOTALL)
@@ -24,27 +26,63 @@ def extract_code(text: str) -> str:
     return text.strip()
 
 
+def _float(v: object) -> float | None:
+    if isinstance(v, bool) or not isinstance(v, int | float):
+        return None
+    return float(v) if math.isfinite(v) else None
+
+
+def _parse_check(raw: object, index: int) -> Check | None:
+    if not isinstance(raw, dict):
+        return None
+    bounds = raw.get("bounds")
+    parsed_bounds = None
+    if isinstance(bounds, list) and len(bounds) == 2:
+        lo, hi = _float(bounds[0]), _float(bounds[1])
+        if lo is not None and hi is not None:
+            parsed_bounds = [lo, hi]
+    return Check(
+        id=str(raw.get("id") or f"C{index + 1}").strip(),
+        statement=str(raw.get("statement", "")).strip(),
+        quantity=str(raw.get("quantity", "")).strip(),
+        kind=str(raw.get("kind", "equals")).strip().lower(),
+        expected=_float(raw.get("expected")),
+        tolerance=_float(raw.get("tolerance")),
+        bounds=parsed_bounds,
+        null_value=_float(raw.get("null_value")),
+        quote=str(raw.get("quote", "")).strip(),
+    )
+
+
 def parse_analysis(text: str) -> Analysis:
     match = _JSON_OBJECT.search(text)
     if match:
         try:
             data = json.loads(match.group(0))
+            raw_checks = data.get("checks")
+            checks = [
+                c
+                for i, raw in enumerate(raw_checks if isinstance(raw_checks, list) else [])
+                if (c := _parse_check(raw, i)) is not None
+            ]
             return Analysis(
                 claim=str(data.get("claim", "")).strip(),
                 why_it_matters=str(data.get("why_it_matters", "")).strip(),
                 simulation_plan=str(data.get("simulation_plan", "")).strip(),
+                checks=checks,
+                control_hint=str(data.get("control_hint", "")).strip(),
             )
-        except (json.JSONDecodeError, TypeError):
+        except (json.JSONDecodeError, TypeError, AttributeError):
             pass
     # Fall back to using the raw text as the claim so the pipeline still proceeds.
     return Analysis(claim=text.strip()[:500])
 
 
-def derive_verdict(execution: ExecutionResult | None) -> str:
+def claimed_verdict(execution: ExecutionResult | None) -> str:
+    """The verdict the script itself reported (checks.json first, RESULT_JSON as fallback)."""
     if execution is None:
-        return "error"
-    if execution.returncode != 0:
-        return "error"
-    if execution.result_json and execution.result_json.get("verdict"):
-        return str(execution.result_json["verdict"])
-    return "inconclusive"
+        return ""
+    for source in (execution.checks, execution.result_json):
+        if source and source.get("verdict"):
+            return str(source["verdict"])
+    return ""
