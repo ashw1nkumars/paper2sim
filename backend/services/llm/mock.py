@@ -12,7 +12,32 @@ from __future__ import annotations
 _ANALYSIS_JSON = """{
   "claim": "Monte Carlo estimation converges to the true value of an integral, with the error shrinking at a rate proportional to 1/sqrt(N) as the number of samples N grows.",
   "why_it_matters": "This O(1/sqrt(N)) rate is the backbone of randomized numerical methods in physics, finance, and machine learning, and it holds regardless of the dimension of the problem.",
-  "simulation_plan": "Estimate pi by sampling N random points in the unit square and measuring the fraction that land inside the quarter circle. Track the running estimate as N grows, compare it to the true value of pi, and fit the decay of the absolute error on a log-log scale to check that the exponent is close to -0.5."
+  "simulation_plan": "Estimate pi by sampling N random points and measuring the fraction that land inside the unit ball. Measure the root-mean-square error over many independent replicates at log-spaced N, fit its decay on a log-log scale, and check that the exponent is close to -0.5 and that the estimate matches pi.",
+  "checks": [
+    {
+      "id": "C1",
+      "statement": "The RMS error of the estimate decays as N to the power -0.5.",
+      "quantity": "error_decay_exponent",
+      "kind": "equals",
+      "expected": -0.5,
+      "tolerance": 0.15,
+      "bounds": null,
+      "null_value": 0.0,
+      "quote": "the absolute error shrinking at a rate proportional to 1/sqrt(N)"
+    },
+    {
+      "id": "C2",
+      "statement": "The estimate converges to the true value of pi.",
+      "quantity": "pi_estimate",
+      "kind": "equals",
+      "expected": 3.14159,
+      "tolerance": 0.05,
+      "bounds": null,
+      "null_value": 3.3,
+      "quote": "converges to the true value"
+    }
+  ],
+  "control_hint": "Run the same sampling estimator on the 2D quarter circle, whose area pi/4 is known exactly."
 }"""
 
 # A self-contained script that only uses the allowlisted libraries and always
@@ -26,12 +51,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
 
+import p2s
+
 rng = np.random.default_rng(0)
-N = 40000
+N = 100000
 pts = rng.random((N, 3))
 inside = (pts ** 2).sum(axis=1) <= 1.0
 # The unit-cube octant (volume 1) contains the unit-sphere octant (volume pi/6).
-pi_estimate = 6.0 * inside.mean()
+pi_estimate, pi_se = p2s.mc_mean(6.0 * inside)
 
 # --- Interactive 3D scene: the Monte Carlo point cloud ----------------------
 scene_pts = pts[:4000]
@@ -64,12 +91,9 @@ ax1.legend(loc="upper left")
 fig1.savefig("figure_1.png", dpi=120, bbox_inches="tight")
 plt.close(fig1)
 
-# --- Convergence data -------------------------------------------------------
+# --- Figure 2: animated convergence of one run to pi ------------------------
 ns = np.unique(np.logspace(1, np.log10(N), 60).astype(int))
 running = np.array([6.0 * inside[:n].mean() for n in ns])
-error = np.abs(running - np.pi)
-
-# --- Figure 2: animated convergence to pi -----------------------------------
 fig2, ax2 = plt.subplots(figsize=(7, 4.5))
 ax2.axhline(np.pi, color="#16a34a", lw=2, ls="--", label="true pi")
 ax2.set_xscale("log")
@@ -88,30 +112,51 @@ def _update(i):
 
 
 anim = FuncAnimation(fig2, _update, frames=len(ns), interval=80, blit=True)
-anim.save("figure_2.gif", writer=PillowWriter(fps=12))
+anim.save("figure_2.gif", writer=PillowWriter(fps=12), dpi=72)
 plt.close(fig2)
 
-# --- Does the 1/sqrt(N) error law hold? -------------------------------------
-mask = ns > 50
-slope = float(np.polyfit(np.log(ns[mask]), np.log(error[mask] + 1e-12), 1)[0])
-abs_error = float(abs(pi_estimate - np.pi))
+# --- C1: RMS error over independent replicates at log-spaced N --------------
+grid = np.unique(np.logspace(2, 4, 12).astype(int))
+replicates = 300
+rmse = []
+for n in grid:
+    errs = np.empty(replicates)
+    for r in range(replicates):
+        p = rng.random((n, 3))
+        errs[r] = 6.0 * ((p ** 2).sum(axis=1) <= 1.0).mean() - np.pi
+    rmse.append(float(np.sqrt(np.mean(errs ** 2))))
+rmse = np.array(rmse)
+slope, slope_se = p2s.fit_power_law(grid, rmse, n_boot=400, seed=1)
+
+fig3, ax3 = plt.subplots(figsize=(6.5, 4.5))
+ax3.loglog(grid, rmse, "o", color="#2563eb", label="RMS error (300 replicates)")
+ax3.loglog(grid, rmse[0] * (grid / grid[0]) ** -0.5, "--", color="#16a34a", label="N^-0.5")
+ax3.set_xlabel("number of samples N")
+ax3.set_ylabel("RMS error of the pi estimate")
+ax3.set_title(f"Fitted exponent {slope:.3f} +/- {slope_se:.3f}")
+ax3.legend()
+fig3.savefig("figure_3.png", dpi=120, bbox_inches="tight")
+plt.close(fig3)
+
+# --- Positive control: same estimator in 2D, known area pi/4 ---------------
+q = rng.random((N, 2))
+quarter = ((q ** 2).sum(axis=1) <= 1.0).astype(float)
+ctrl, ctrl_se = p2s.mc_mean(quarter)
+
+p2s.measure("error_decay_exponent", slope, stderr=slope_se)
+p2s.measure("pi_estimate", pi_estimate, stderr=pi_se)
+p2s.control("quarter_circle_area", ctrl, known=np.pi / 4, tol=0.02, stderr=ctrl_se)
 
 print("Samples:", N)
-print("Estimate of pi:", round(float(pi_estimate), 5))
-print("Absolute error:", round(abs_error, 5))
-print("Fitted error-decay exponent (theory = -0.5):", round(slope, 3))
+print("Estimate of pi:", round(pi_estimate, 5), "+/-", round(pi_se, 5))
+print("Fitted error-decay exponent (theory = -0.5):", round(slope, 3), "+/-", round(slope_se, 3))
+print("Control, 2D quarter circle area:", round(ctrl, 5), "vs", round(np.pi / 4, 5))
 
-verdict = "supported" if abs_error < 0.05 and abs(slope + 0.5) < 0.35 else "inconclusive"
-print("RESULT_JSON:", json.dumps({
-    "metrics": {
-        "samples": int(N),
-        "pi_estimate": round(float(pi_estimate), 5),
-        "absolute_error": round(abs_error, 5),
-        "error_decay_exponent": round(slope, 3),
-    },
-    "verdict": verdict,
-    "explanation": "Monte Carlo integration in 3D converges to pi with error shrinking at the theoretical O(1/sqrt(N)) rate.",
-}))
+claim = abs(pi_estimate - np.pi) < 0.05 and abs(slope + 0.5) < 0.15
+p2s.finish(
+    "supported" if claim else "inconclusive",
+    "Monte Carlo integration converges to pi with error shrinking at the O(1/sqrt(N)) rate.",
+)
 '''
 
 _SUMMARY = (

@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import store
 from core.config import get_settings
-from helpers.parsing import derive_verdict, extract_code, parse_analysis
-from models.job import ExecutionResult, JobStatus
+from helpers.parsing import claimed_verdict, extract_code, parse_analysis
+from models.job import ExecutionResult, JobStatus, Judgement
+from services import gate, spec
 from services.ingest import get_text
 from services.llm import get_provider, prompts
 from services.sandbox import run_code
@@ -36,12 +37,24 @@ def run_pipeline(self, job_id: str) -> str:  # noqa: ARG001 (self required by bi
         job.paper_excerpt = paper_text[:4000]
         store.save_job(job)
 
-        # 2. Analyze ---------------------------------------------------------
+        # 2. Analyze, lint, freeze ------------------------------------------
         store.set_status(job, JobStatus.analyzing)
         analysis = parse_analysis(
             provider.complete(prompts.ANALYZE_SYSTEM, prompts.analyze_user(paper_text))
         )
+        issues = spec.lint_spec(analysis, paper_text)
+        if spec.errors(issues):
+            analysis = parse_analysis(
+                provider.complete(
+                    prompts.ANALYZE_SYSTEM,
+                    prompts.analyze_retry_user(paper_text, spec.errors(issues)),
+                )
+            )
+            issues = spec.lint_spec(analysis, paper_text)
         job.analysis = analysis
+        job.spec_issues = issues
+        job.spec_hash = spec.spec_hash(analysis)
+        job.spec_frozen_at = store.now_iso()
         store.save_job(job)
 
         # 3. Generate --------------------------------------------------------
@@ -53,8 +66,8 @@ def run_pipeline(self, job_id: str) -> str:  # noqa: ARG001 (self required by bi
         store.save_job(job)
 
         # 4. Execute, with a repair loop ------------------------------------
-        # A run only counts as successful if it exits cleanly AND produced at
-        # least one figure; a clean run with no figures is repaired too.
+        # A run only counts as done if it exits cleanly, produced a figure, and
+        # gave the gate what it needs (every quantity measured, a control, finish).
         execution: ExecutionResult | None = None
         for attempt in range(1, _settings.max_repair_attempts + 1):
             store.set_status(job, JobStatus.executing if attempt == 1 else JobStatus.repairing)
@@ -62,7 +75,8 @@ def run_pipeline(self, job_id: str) -> str:  # noqa: ARG001 (self required by bi
             job.code = code
             job.execution = execution
             store.save_job(job)
-            if execution.returncode == 0 and execution.artifacts:
+            owed = gate.preflight(analysis, execution.checks) if execution.returncode == 0 else []
+            if execution.returncode == 0 and execution.artifacts and not owed:
                 break
             if attempt < _settings.max_repair_attempts:
                 if execution.returncode != 0:
@@ -75,32 +89,45 @@ def run_pipeline(self, job_id: str) -> str:  # noqa: ARG001 (self required by bi
                             "output, almost certainly for exceeding the CPU-time or memory limit. "
                             "Make it dramatically faster and lighter: shrink sample sizes, replace "
                             "Python loops with vectorized numpy, avoid O(n^2) work, and keep total "
-                            "runtime well under 40 seconds. Still save figure_1.png and print the "
-                            "final RESULT_JSON line."
+                            "runtime well under 40 seconds. Still save figure_1.png and end with "
+                            "the p2s.finish(...) call."
                         )
                 else:
-                    feedback = (
-                        "The script exited successfully but saved no figures. You MUST "
-                        "save at least one figure to the current directory as figure_1.png "
-                        "(use matplotlib with the Agg backend), and still print the final "
-                        "RESULT_JSON line."
-                    )
+                    parts = []
+                    if not execution.artifacts:
+                        parts.append(
+                            "The script exited successfully but saved no figures. You MUST "
+                            "save at least one figure to the current directory as figure_1.png "
+                            "(use matplotlib with the Agg backend)."
+                        )
+                    parts += owed
+                    feedback = " ".join(parts)
                 code = extract_code(
-                    provider.complete(prompts.REPAIR_SYSTEM, prompts.repair_user(code, feedback))
+                    provider.complete(
+                        prompts.REPAIR_SYSTEM, prompts.repair_user(code, feedback, analysis)
+                    )
                 )
 
-        # 5. Summarize -------------------------------------------------------
+        # 5. Judge, then summarize -----------------------------------------
         store.set_status(job, JobStatus.summarizing)
         if execution is not None and execution.returncode == 0:
+            if spec.errors(issues):
+                bad = "; ".join(i.message for i in spec.errors(issues))
+                judgement = Judgement(reasons=[f"the frozen spec is invalid: {bad}"])
+            else:
+                judgement = gate.judge(analysis, execution.checks)
+            job.judgement = judgement
+            job.verdict_claimed = claimed_verdict(execution)
+            job.verdict = judgement.verdict
             job.summary = provider.complete(
-                prompts.SUMMARIZE_SYSTEM, prompts.summarize_user(analysis, execution)
+                prompts.SUMMARIZE_SYSTEM, prompts.summarize_user(analysis, execution, judgement)
             ).strip()
         else:
+            job.verdict = "error"
             job.summary = (
                 "The generated simulation could not be executed successfully after "
                 f"{_settings.max_repair_attempts} attempt(s). See the error output."
             )
-        job.verdict = derive_verdict(execution)
 
         succeeded = execution is not None and execution.returncode == 0
         final = JobStatus.completed if succeeded else JobStatus.failed

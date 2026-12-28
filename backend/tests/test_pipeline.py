@@ -1,14 +1,22 @@
-"""End-to-end pipeline run using the offline mock provider and an in-memory store."""
+"""End-to-end pipeline runs using the offline mock provider and an in-memory store."""
 
+import json
 from pathlib import Path
 
 import store as store_mod
 from core.config import get_settings
 from models.job import JobRecord, JobStatus
 from services import pipeline as tasks
+from services.llm.mock import _ANALYSIS_JSON, _SIMULATION_CODE, MockProvider
+
+PAPER = (
+    "We claim that estimating pi by sampling random points in the unit square and "
+    "counting those inside the quarter circle converges to the true value, with the "
+    "absolute error shrinking at a rate proportional to 1/sqrt(N)."
+)
 
 
-def test_pipeline_end_to_end_with_mock(monkeypatch):
+def _setup(monkeypatch, job_id: str, text: str = PAPER) -> dict[str, JobRecord]:
     settings = get_settings()
     jobs: dict[str, JobRecord] = {}
 
@@ -24,18 +32,41 @@ def test_pipeline_end_to_end_with_mock(monkeypatch):
 
     uploads = Path(settings.uploads_dir)
     uploads.mkdir(parents=True, exist_ok=True)
-    (uploads / "job1.txt").write_text("We claim that Monte Carlo estimation converges.")
+    (uploads / f"{job_id}.txt").write_text(text)
 
     now = store_mod.now_iso()
-    jobs["job1"] = JobRecord(
-        id="job1",
+    jobs[job_id] = JobRecord(
+        id=job_id,
         status=JobStatus.queued,
         source_kind="text",
-        source_ref="job1.txt",
+        source_ref=f"{job_id}.txt",
         title="test",
         created_at=now,
         updated_at=now,
     )
+    return jobs
+
+
+class Scripted(MockProvider):
+    """The mock, with per-task overrides and a call log."""
+
+    name = "scripted"
+
+    def __init__(self, **responses):
+        self.responses = {k: list(v) for k, v in responses.items()}
+        self.calls: list[tuple[str, str]] = []
+
+    def complete(self, system: str, user: str) -> str:
+        task = system.splitlines()[0].replace("TASK:", "").strip().lower()
+        self.calls.append((task, user))
+        queue = self.responses.get(task)
+        if queue:
+            return queue.pop(0) if len(queue) > 1 else queue[0]
+        return super().complete(system, user)
+
+
+def test_pipeline_end_to_end_with_mock(monkeypatch):
+    jobs = _setup(monkeypatch, "job1")
 
     outcome = tasks.run_pipeline.apply(args=["job1"]).get()
     final = jobs["job1"]
@@ -46,6 +77,81 @@ def test_pipeline_end_to_end_with_mock(monkeypatch):
     assert final.code
     assert final.execution and final.execution.returncode == 0
     assert any(a.endswith(".gif") for a in final.execution.artifacts)
+    assert not any(a.endswith(("checks.json", "_launch.py")) for a in final.execution.artifacts)
     assert final.execution.scene and final.execution.scene.endswith("scene.json")
     assert final.verdict == "supported"
+    assert final.verdict_claimed == "supported"
+    assert len(final.spec_hash) == 64 and final.spec_frozen_at
+    assert final.spec_issues == []
+    assert [c.id for c in final.analysis.checks] == ["C1", "C2"]
+    assert final.execution.checks and final.execution.checks["version"] == 1
+    j = final.judgement
+    assert j and j.verdict == "supported"
+    assert [r.status for r in j.rows] == ["pass", "pass"]
+    assert j.controls and j.controls[0].passed and j.controls[0].valid
     assert final.summary
+
+
+def test_pipeline_repairs_a_script_that_omits_a_check(monkeypatch):
+    jobs = _setup(monkeypatch, "job2")
+    lines = [ln for ln in _SIMULATION_CODE.splitlines() if 'p2s.measure("pi_estimate"' not in ln]
+    broken = "```python\n" + "\n".join(lines) + "\n```"
+    provider = Scripted(generate=[broken])
+    monkeypatch.setattr(tasks, "get_provider", lambda: provider)
+
+    assert tasks.run_pipeline.apply(args=["job2"]).get() == "completed"
+    final = jobs["job2"]
+
+    repairs = [u for t, u in provider.calls if t == "repair"]
+    assert len(repairs) == 1
+    assert "pi_estimate" in repairs[0] and "not measured" in repairs[0]
+    assert final.execution.attempt == 2
+    assert final.verdict == "supported"
+
+
+def test_gate_overrides_a_script_that_claims_too_much(monkeypatch):
+    jobs = _setup(monkeypatch, "job3")
+    lying = _SIMULATION_CODE.replace(
+        'p2s.measure("error_decay_exponent", slope, stderr=slope_se)',
+        'p2s.measure("error_decay_exponent", 0.0, stderr=0.01)',
+    ).replace("claim = abs(", "claim = True or abs(")
+    monkeypatch.setattr(
+        tasks, "get_provider", lambda: Scripted(generate=[f"```python\n{lying}\n```"])
+    )
+
+    assert tasks.run_pipeline.apply(args=["job3"]).get() == "completed"
+    final = jobs["job3"]
+    assert final.verdict_claimed == "supported"
+    assert final.verdict == "refuted"
+    assert final.judgement.rows[0].status == "fail"
+
+
+def test_bad_spec_is_re_asked_once_then_frozen(monkeypatch):
+    jobs = _setup(monkeypatch, "job4")
+    bad = json.loads(_ANALYSIS_JSON)
+    bad["checks"][0]["null_value"] = -0.45  # inside the tolerance: cannot fail
+    provider = Scripted(analyze=[json.dumps(bad), _ANALYSIS_JSON])
+    monkeypatch.setattr(tasks, "get_provider", lambda: provider)
+
+    assert tasks.run_pipeline.apply(args=["job4"]).get() == "completed"
+    final = jobs["job4"]
+
+    asks = [u for t, u in provider.calls if t == "analyze"]
+    assert len(asks) == 2
+    assert "non-discriminating" in asks[1]
+    assert final.analysis.checks[0].null_value == 0.0
+    assert final.spec_issues == []
+
+
+def test_invalid_spec_that_stays_invalid_is_inconclusive(monkeypatch):
+    jobs = _setup(monkeypatch, "job5")
+    bad = json.loads(_ANALYSIS_JSON)
+    bad["checks"] = []
+    provider = Scripted(analyze=[json.dumps(bad)])
+    monkeypatch.setattr(tasks, "get_provider", lambda: provider)
+
+    tasks.run_pipeline.apply(args=["job5"]).get()
+    final = jobs["job5"]
+    assert len([1 for t, _ in provider.calls if t == "analyze"]) == 2
+    assert final.verdict == "inconclusive"
+    assert any(i.severity == "error" for i in final.spec_issues)
