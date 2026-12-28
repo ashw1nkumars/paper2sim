@@ -21,7 +21,9 @@
 
 <em>Paste an abstract, drop a PDF, or point it at an arXiv id. paper2sim extracts the central testable claim, generates a self-contained Python experiment, runs it in a sandbox, and shows you the plots, the animation, and a verdict.</em>
 
-<img src="docs/img/result-supported-desktop.png" alt="paper2sim: a paper sheet with the extracted claim and a SUPPORTED stamp on the left, the pipeline and figures on the right" width="880" />
+<img src="docs/img/v2/result-supported-desktop.png" alt="paper2sim: a paper sheet with the extracted claim and a SUPPORTED stamp on the left, the pipeline and figures on the right" width="880" />
+
+<sub>The first set of screenshots is kept in [docs/img](docs/img); the ones shown here are in [docs/img/v2](docs/img/v2).</sub>
 
 </div>
 
@@ -32,8 +34,12 @@
 - [What it does](#what-it-does)
 - [Real runs across math, CS, and physics](#real-runs-across-math-cs-and-physics)
 - [Interactive 3D](#interactive-3d)
+- [Solid bodies (v3dprinter)](#solid-bodies-v3dprinter)
 - [Quickstart](#quickstart)
 - [How it works](#how-it-works)
+- [How a verdict is judged](#how-a-verdict-is-judged)
+- [Reproduction report](#reproduction-report)
+- [Method figure](#method-figure)
 - [Architecture](#architecture)
 - [Job lifecycle & data model](#job-lifecycle--data-model)
 - [The sandbox (security model)](#the-sandbox-security-model)
@@ -62,10 +68,12 @@
 Papers make claims. paper2sim tries to **empirically back one up** by building the experiment the paper describes and actually running it. Give it a source, and it will:
 
 1. **Ingest** the paper (arXiv id/URL, uploaded PDF, or pasted text).
-2. **Analyze** it with an LLM to extract the single most important *testable* claim and a plan for testing it.
-3. **Generate** a self-contained Python simulation targeting that plan.
-4. **Execute** the code in a resource-limited sandbox that produces figures / animations and a structured result - repairing and retrying if the code crashes.
-5. **Summarize** the outcome in plain language: does the simulation support the claim?
+2. **Analyze** it with an LLM to extract the single most important *testable* claim, a plan for testing it, and a **frozen spec** of numeric checks with their tolerances. The spec is linted and hashed before any simulation exists, and the same step drafts a **method figure**.
+3. **Generate** a self-contained Python simulation that records what it measures through a small `p2s` helper library.
+4. **Execute** the code in a resource-limited sandbox that produces figures / animations and a `checks.json` of measurements - repairing and retrying if the code crashes or leaves a check unmeasured.
+5. **Summarize** the outcome in plain language. The **backend judges the verdict** from the frozen spec and the measurements, a **reproduction report** puts the paper's numbers next to the measured ones, and any 3D **solids** in the scene are meshed on the worker.
+
+The script never grades itself. It only claims a verdict; the verdict you see is computed by plain code in [`services/gate.py`](backend/services/gate.py) (see [How a verdict is judged](#how-a-verdict-is-judged)). Each finished run also carries a [reproduction report](#reproduction-report) with a downloadable `REPRODUCTION.md`, a [method figure](#method-figure) drawn as an editable SVG, and, when the simulation describes apparatus, [solid bodies](#solid-bodies-v3dprinter) meshed by the author's own modelling engine.
 
 It works across **mathematics, computer science, and physics**, and picks an approach that fits the field: Monte Carlo / convergence studies and `sympy` for math, algorithm implementations with measured complexity for CS, and numerical integration of equations of motion (`scipy.integrate`), dynamical / statistical / quantum systems, and conservation-law checks for physics.
 
@@ -116,10 +124,10 @@ When a simulation has natural 3D structure, paper2sim renders it as a **live sce
 The 3D tab shows the scene full-bleed with a small HUD; the screenshot is the offline mock provider's own output. A real run of **"Black hole shadow and wandering null geodesics"** (arXiv [2107.06551](https://arxiv.org/abs/2107.06551)) integrated photon geodesics around a Schwarzschild black hole and rendered them the same way.
 
 <div align="center">
-  <img src="docs/img/3d-desktop.png" alt="The 3D tab of a finished run: a point cloud in the full-width viewer next to the paper sheet" width="880" />
+  <img src="docs/img/v2/3d-desktop.png" alt="The 3D tab of a finished run: a point cloud in the full-width viewer next to the paper sheet" width="880" />
 </div>
 
-The offline **mock** provider also emits a 3D scene (a Monte-Carlo point cloud of the unit sphere), so `docker compose up` gives you an interactive 3D result with **no API key and no LLM at all**.
+The offline **mock** provider also emits a 3D scene (a Monte-Carlo point cloud of the unit sphere, with the unit-sphere octant drawn as a [solid](#solid-bodies-v3dprinter)), so `docker compose up` gives you an interactive 3D result with **no API key and no LLM at all**. The screenshot above shows the octant as the translucent body.
 
 ```json
 // scene.json contract (optional artifact any run may emit)
@@ -128,10 +136,41 @@ The offline **mock** provider also emits a 3D scene (a Monte-Carlo point cloud o
   "title": "Wandering null geodesics",
   "objects": [
     { "kind": "line",   "points": [[x, y, z], ...], "color": "#22d3ee" },
-    { "kind": "points", "points": [[x, y, z], ...], "colors": [[r, g, b], ...], "size": 0.02 }
+    { "kind": "points", "points": [[x, y, z], ...], "colors": [[r, g, b], ...], "size": 0.02 },
+    { "kind": "solid",  "v3d": "sphere(r=1)", "center": [0, 0, 0], "opacity": 0.25 }
   ]
 }
 ```
+
+---
+
+## Solid bodies (v3dprinter)
+
+A simulation often has apparatus or a reference surface: an event horizon, the sphere a Monte Carlo sample lives in, a cylinder, a torus. Points and lines cannot show those well, so a scene may also contain up to **four `solid` objects**. A solid is a short source string in the language of [v3dprinter](https://github.com/ashw1nkumars/v3dprinter), the author's own Rust SDF modelling engine, plus where to put it:
+
+```json
+{ "kind": "solid",
+  "v3d": "(sphere(r=1) |> at(0, 0, -1)) & (box(1, 1, 1) |> at(0.5, 0.5, 0))",
+  "center": [0.5, 0.5, 0.5], "color": "#9ca3af", "opacity": 0.25, "label": "unit sphere octant" }
+```
+
+The sandbox never runs v3d. The simulation only writes the source into `scene.json`; the **worker meshes it after the run** ([`services/solids.py`](backend/services/solids.py)), once per solid:
+
+1. write `solid_<k>.v3d` and run `v3d check --json`; a parse error comes back with line and column and is shown in the viewer;
+2. probe the shape with `v3d eval --json` at coarse to fine resolutions (100, 10, 1, 0.1, 0.01) until it finds a volume, to learn the bounding box;
+3. `v3d export` a GLB at a resolution of the longest side divided by 64, then `v3d eval` again for the volume, surface area, triangle count and watertightness (v3d checks that every mesh is a closed manifold);
+4. shift the mesh so the middle of its bounding box lands on `center`, and record the bounds so the viewer can frame the scene.
+
+The result is written to `scene.resolved.json` next to `solid_<k>.glb`, and `execution.scene` is repointed at the resolved file. The three.js viewer draws each GLB as a translucent body (`opacity`), drawn after the points so they show through, and lists its volume, triangle count and watertightness in a small legend.
+
+Two rules matter when writing a solid:
+
+- **Build plate.** v3d works in mm with Z up, and every primitive sits on the build plate with its base at `z = 0`; the finished part is **cut at `z = 0`**. So `sphere(r=1) |> at(0, 0, -1)` keeps only the upper half of the sphere. The viewer reads raw vertices, so scene units equal v3d units.
+- **`center`.** It is where the middle of the solid's bounding box goes in scene coordinates, so you can write a whole `sphere(r=2)` and still centre it on the origin.
+
+Limits: 4 solids per scene (extras are dropped with a note), 4000 characters of source, 20 seconds per v3d call, and v3d runs with a stripped environment. A solid that cannot be meshed never fails the job; it shows its error in the legend and the rest of the scene still renders.
+
+**The binary.** The worker finds v3d through the `V3D_BIN` setting (default `v3d`, looked up on `PATH`). If it is not installed, every solid gets the error `solids need the v3d binary on the worker; not installed` and the run is otherwise unaffected. The [backend Dockerfile](backend/Dockerfile) builds the `v3d` CLI in a `rust:1-slim` stage at a pinned v3dprinter revision (`08ce7c059928f80ae6124e6a827239db70812817`) and copies it to `/usr/local/bin/v3d`, so `docker compose up --build` has it. For local runs, build [v3dprinter](https://github.com/ashw1nkumars/v3dprinter) and set `V3D_BIN=/path/to/v3d`.
 
 ---
 
@@ -164,28 +203,192 @@ The heavy lifting runs in a single Celery task, [`run_pipeline`](backend/service
 | # | Stage | Status | What happens | Code |
 |---|-------|--------|--------------|------|
 | 1 | **Ingest** | `ingesting` | Turn the submission into plain text. PDFs are parsed with `pypdf`; arXiv ids/URLs are resolved to *title + abstract* via the arXiv API (cached in Redis); pasted text is used as-is. Output is trimmed to 24k chars. | [`services/ingest/`](backend/services/ingest) |
-| 2 | **Analyze** | `analyzing` | The LLM returns JSON: `claim`, `why_it_matters`, `simulation_plan`. Parsed defensively (first JSON object wins; falls back to raw text as the claim). | [`prompts.ANALYZE_SYSTEM`](backend/services/llm/prompts.py) |
-| 3 | **Generate** | `generating` | The LLM writes one self-contained Python script constrained to an allowlisted scientific stack and an explicit output contract. The code block is extracted from the response. | [`prompts.GENERATE_SYSTEM`](backend/services/llm/prompts.py) |
-| 4 | **Execute (+ repair)** | `executing` / `repairing` | The script runs in the [sandbox](#the-sandbox-security-model). On a non-zero exit, `stderr` is fed back to the LLM to fix the code, and it retries - up to `MAX_REPAIR_ATTEMPTS` times. | [`services/sandbox/executor.py`](backend/services/sandbox/executor.py) |
-| 5 | **Summarize** | `summarizing` | The LLM writes a plain-language conclusion referencing the measured numbers; the verdict is derived from the script's `RESULT_JSON`. | [`prompts.SUMMARIZE_SYSTEM`](backend/services/llm/prompts.py) |
+| 2 | **Analyze** | `analyzing` | The LLM returns JSON: `claim`, `why_it_matters`, `simulation_plan`, plus the spec: `checks`, a `control_hint`, `reported_numbers` and `open_choices`. Parsed defensively (first JSON object wins; falls back to raw text as the claim). The spec is **linted** ([`services/spec.py`](backend/services/spec.py)), re-asked **once** if the lint finds errors, then **frozen** with a sha256 hash. A second LLM call then drafts the [method figure](#method-figure); it never fails the job. | [`prompts.ANALYZE_SYSTEM`](backend/services/llm/prompts.py), [`services/spec.py`](backend/services/spec.py), [`services/figure/`](backend/services/figure) |
+| 3 | **Generate** | `generating` | The LLM writes one self-contained Python script constrained to an allowlisted scientific stack. It must record its measurements through [`p2s`](#how-a-verdict-is-judged). The code block is extracted from the response. | [`prompts.GENERATE_SYSTEM`](backend/services/llm/prompts.py) |
+| 4 | **Execute (+ repair)** | `executing` / `repairing` | The script runs in the [sandbox](#the-sandbox-security-model). The loop repairs and retries - up to `MAX_REPAIR_ATTEMPTS` times - when the script exits non-zero (`stderr` goes back to the LLM), saves no figure, **or fails the gate preflight**: a spec quantity or reported number not measured, an open choice not decided, no control recorded, or `p2s.finish` never called. The preflight message names what is missing. Afterwards the worker meshes any [solids](#solid-bodies-v3dprinter). | [`services/sandbox/executor.py`](backend/services/sandbox/executor.py), [`gate.preflight`](backend/services/gate.py), [`services/solids.py`](backend/services/solids.py) |
+| 5 | **Summarize** | `summarizing` | **Judge:** [`gate.judge`](backend/services/gate.py) computes the verdict from the frozen spec and `checks.json`, and the job keeps the script's own claim beside it. **Reproduction:** [`reproduction.build`](backend/services/reproduction.py) fills the paper-vs-measured report. The LLM then writes a plain-language conclusion of the judged result. | [`prompts.SUMMARIZE_SYSTEM`](backend/services/llm/prompts.py), [`services/gate.py`](backend/services/gate.py), [`services/reproduction.py`](backend/services/reproduction.py) |
 
 The job ends as `completed` (script exited 0) or `failed`.
 
-### The generated-code output contract
+Generated scripts are still prompted to use only the standard library plus `numpy`, `scipy`, `sympy`, `mpmath`, `networkx`, `pandas`, `matplotlib`, `pillow`, `imageio`, to set matplotlib to the **Agg** backend, to **seed** all randomness, and to save every figure to the working directory as `figure_1.png`, `figure_2.png`, ... (animations as `figure_N.gif`). What changed is how a run reports and who decides.
 
-Generated scripts are prompted to:
+---
 
-- use **only** the standard library plus `numpy`, `scipy`, `sympy`, `networkx`, `pandas`, `matplotlib`, `pillow`, `imageio`;
-- set matplotlib to the **Agg** backend and never call `plt.show()`;
-- **seed** all randomness for reproducibility;
-- save every figure to the working directory as `figure_1.png`, `figure_2.png`, … (animations as `figure_N.gif`);
-- print, as the final line, exactly:
+## How a verdict is judged
 
-  ```
-  RESULT_JSON: {"metrics": {...}, "verdict": "supported|refuted|inconclusive", "explanation": "..."}
-  ```
+The idea: **the environment judges, the script only claims.** A model that writes the experiment and also grades it will tend to grade itself kindly, so the grading moved out of the script.
 
-The executor collects the figures as artifacts and parses that last line into structured metrics + a verdict.
+### 1. The frozen spec
+
+The analysis step returns, besides the claim, a list of **checks**. Each is a numeric rule with its tolerance fixed *before any simulation exists*, the null value (what you would see if the claim were false) and a verbatim quote from the paper. This is the mock provider's first check, as the model returns it:
+
+```json
+{
+  "id": "C1",
+  "statement": "The RMS error of the estimate decays as N to the power -0.5.",
+  "quantity": "error_decay_exponent",
+  "kind": "equals",
+  "expected": -0.5,
+  "tolerance": 0.15,
+  "bounds": null,
+  "null_value": 0.0,
+  "quote": "the absolute error shrinking at a rate proportional to 1/sqrt(N)"
+}
+```
+
+`kind` is `equals` (expected +/- tolerance), `less_than`, `greater_than` or `between` (`bounds: [lo, hi]`). The spec also carries a `control_hint`, the `reported_numbers` the paper states, and the `open_choices` it leaves unspecified (both feed the [reproduction report](#reproduction-report)).
+
+Before it is frozen, [`lint_spec`](backend/services/spec.py) rejects a spec that has no checks, duplicate ids, an empty quantity, an unknown kind, a `between` without `lo < hi`, or a **non-discriminating** check: one where the null value would already pass. Quotes that do not occur in the paper text are flagged as **untraced** warnings. If the lint finds errors the model is asked **once** to fix them; if errors remain, the run is judged `inconclusive` with the reason. The surviving spec is hashed (sha256 of its canonical JSON) and the hash and timestamp are stored on the job, shown in the Checks tab as `spec frozen`.
+
+### 2. The `p2s` instruments
+
+Generated scripts import `p2s` ([`backend/sandbox_lib/p2s`](backend/sandbox_lib/p2s)), a small tested library. It records; it never decides:
+
+```python
+import p2s
+
+est, se = p2s.mc_mean(6.0 * inside)                    # estimate plus its standard error
+k, k_se = p2s.fit_power_law(grid, rmse, n_boot=400)    # log-log slope plus a bootstrap error
+
+p2s.measure("error_decay_exponent", k, stderr=k_se)    # name = the check's exact quantity string
+p2s.measure("pi_exact_check", 3.14159, exact=True)     # deterministic values say so
+p2s.control("quarter_circle_area", ctrl, known=0.785398, tol=0.02, stderr=ctrl_se)
+p2s.decide("U1", "N = 100000 samples", "fast enough for the sandbox")   # an open choice
+p2s.deviation("3D ball instead of 2D", "same error rate", comparable=True)
+p2s.finish("supported", "short explanation")           # the script's CLAIM
+```
+
+`p2s.exact` adds high-precision references via `mpmath` (`value`, `integrate`, `nsum`). On `finish` (or at exit, so partial measurements survive a crash) p2s writes `checks.json` into the run directory. `RESULT_JSON: {...}` is **still printed** as the last line for compatibility, and the old `result_json` field is still filled, but the verdict no longer comes from it.
+
+### 3. What the gate decides, per check
+
+Every number carries an error bar of **2 standard errors** (`exact=True` means 0). [`gate.judge`](backend/services/gate.py) gives each check one status:
+
+| Status | Rule (`s` = standard error, `tol` = tolerance, `e` = expected) |
+|--------|------------------------------------------------------------------|
+| **pass** | `equals` / `between`: `2s <= tol` and the measured value is within `tol` of `e` (for `between`, `e` is the midpoint and `tol` the half-width). `less_than`: `m + 2s < e`. `greater_than`: `m - 2s > e`. |
+| **fail** | `equals` / `between`: `2s <= tol` and the distance to `e` exceeds `tol + 2s`. `less_than`: `m - 2s > e`. `greater_than`: `m + 2s < e`. |
+| **borderline** | The error bar straddles the rule: neither a pass nor a fail can be claimed. |
+| **underpowered** | `equals` / `between` only: the error bar is wider than the tolerance (`2s > tol`), so the test could not have told pass from fail however the value fell. The reason says by how much. |
+| **not covered** | The spec's quantity was never measured, or was recorded without a finite value. A dropped check is never silently ignored. |
+
+A stochastic value recorded without a `stderr` is judged with `s = 0` and flagged `no_error_bar`.
+
+### 4. Controls
+
+A **positive control** is the same code run on a case with a known answer (the `control_hint`; in the mock run, the same estimator on the 2D quarter circle, whose area is pi/4). It proves the pipeline *can* measure the truth, so a failed check means something. A control is **valid** only if its tolerance is at most **10% of `|known|`** (an absolute tolerance is allowed when `known` is 0); a looser one is flagged `too_loose`. It **passes** when `|measured - known| <= tol` and `2s <= tol`.
+
+### 5. The verdict
+
+| Judged verdict | When |
+|----------------|------|
+| **supported** | At least one valid control passed and **every** check is `pass`. |
+| **refuted** | At least one valid control passed and **at least one** check is `fail`. |
+| **inconclusive** | Anything else: no valid passing control, or a check is `borderline`, `underpowered` or `not covered`, or the frozen spec was invalid. |
+
+Every verdict carries its **reasons** (for example `C1 failed: measured -0.02 vs rule = -0.5 ± 0.15`, or `C2 underpowered: 2s = <error bar> > tolerance <tolerance>`), shown in the Checks tab. The job stores the script's own `p2s.finish` claim in `verdict_claimed` and the judged result in `verdict`; the paper sheet's stamp shows the judged verdict and, when the script disagreed, a `script claimed: ...` line.
+
+### Claimed vs judged
+
+<div align="center">
+  <img src="docs/img/v2/checks-claimed-vs-judged-desktop.png" alt="The Checks tab of a constructed example: a REFUTED stamp with 'script claimed: supported', and two failed checks" width="880" />
+</div>
+
+> This is a **constructed example**, not a real run. It takes the mock run's real output, edits two measurements (`error_decay_exponent` to -0.02 and `pi_estimate` to 3.4), keeps the script's claim of `supported`, and feeds the result through the real `gate.judge` (see [`make_mock_run.py`](frontend/e2e/make_mock_run.py)). The gate refutes it because the control still passes and both checks fail.
+
+The unedited mock run, with the same spec and a pass on both checks, looks like this:
+
+<div align="center">
+  <img src="docs/img/v2/checks-desktop.png" alt="The Checks tab of the mock run: SUPPORTED, two passing checks and a passing control" width="880" />
+</div>
+
+### What the gate cannot do
+
+The gate stops a script from grading itself, from moving the goalposts after seeing results (the tolerances are frozen and hashed), from quietly dropping a check (`not covered`), and from declaring victory on a test too noisy to tell either way (`underpowered`). It **cannot catch a script that fabricates its numbers**: the measurements still come from model-written code, and `p2s.measure("x", 3.14159, exact=True)` is accepted as given. The positive control makes honest mistakes visible (a broken estimator fails its own control), and the spec and the code are there to read, but a deliberate or lucky forgery of a plausible measurement would pass. Treat a `supported` stamp as "the recorded measurements satisfy a spec fixed in advance", not as proof the code is right. A second implementation, or independently computed reference values, would be needed to close that gap.
+
+---
+
+## Reproduction report
+
+Besides pass or fail, each run answers a second question: **how close is this to what the paper reports?** The analysis lists the numbers the paper states that a simulation could reproduce (`reported_numbers`, each with a verbatim quote and where it appears) and the choices the paper leaves open (`open_choices`, such as a sample size or a dimension). The script measures the former with `p2s.measure` and records its answer to the latter with `p2s.decide`; any deliberate departure from the paper goes in `p2s.deviation`. [`services/reproduction.py`](backend/services/reproduction.py) then builds the report from the frozen spec and `checks.json` alone, and it never changes the verdict.
+
+The report has four parts:
+
+- **Reported vs measured.** One row per reported number: the paper's value, ours with a 2s error bar, the difference, and a status: `match`, `mismatch`, `unclear` (the error bar straddles the tolerance), `not measured`, or `not comparable` (a recorded deviation says the numbers should not be compared). A number with no stated tolerance uses a default of 5% of its value (0.05 when the value is 0) and says so. The rule is the gate's: an error bar wider than the tolerance cannot confirm a match.
+- **Open choices and decisions.** Each choice the paper leaves open (`U1`, `U2`, ...) next to the decision the simulation took (`D1`, `D2`, ...) and why. Undecided choices are listed as such.
+- **Deviations.** What the simulation did differently from the paper, with a reason and whether the numbers stay comparable.
+- **Headline**, for example `1 of 1 reported number reproduced; all 2 open choices decided`.
+
+<div align="center">
+  <img src="docs/img/v2/reproduction-desktop.png" alt="The Reproduction tab of the mock run: the headline, a paper-vs-measured table with one match, two open choices with decisions and one deviation" width="880" />
+</div>
+
+The tab has a **Download REPRODUCTION.md** link, backed by `GET /api/jobs/{id}/reproduction.md`. This is the mock run's real file (the full one is in [`frontend/e2e/mock-run`](frontend/e2e/mock-run/REPRODUCTION.md)), shortened to the parts above:
+
+```markdown
+# Reproduction report: Pasted text
+
+- Source: text pasted.txt
+- Provider: mock
+
+## Headline results
+
+1 of 1 reported number reproduced; all 2 open choices decided
+
+| Quantity | Paper | Ours (± 2s) | Status |
+| --- | --- | --- | --- |
+| error_decay_exponent | -0.5 (abstract) | -0.493 ± 0.022 | match (tolerance 0.1) |
+
+## Open choices and decisions
+
+- U1 The sample size N is not stated.
+  - D1 N = 100000 samples: large enough for an error bar well under the tolerance and fast in the sandbox
+- U2 The paper samples a 2D quarter circle; the dimension of the main estimator is left to the reproduction.
+  - D2 3D unit ball, scaled to pi: the main estimate uses the unit ball in 3D; the 2D quarter circle is the control
+
+## Deviations
+
+- 3D unit-ball estimate of pi instead of the paper's 2D quarter circle (comparable): still a Monte Carlo estimate of pi with the same 1/sqrt(N) error rate
+```
+
+The real file also repeats the claim, the checks table with the verdict and the control, and the spec hash.
+
+---
+
+## Method figure
+
+Each run also gets a diagram of **the paper's method** (not of the simulation): boxes for its components and arrows for how data flows between them. It shows in the **Method** tab and is saved as `method.svg`.
+
+<div align="center">
+  <img src="docs/img/v2/method-figure.svg" alt="The method figure of the mock run: random points, an inside test, a fraction, a running estimate, an error curve and a slope check" width="880" />
+</div>
+
+<div align="center">
+  <img src="docs/img/v2/method-desktop.png" alt="The Method tab of the mock run: the figure, a download link and the list of components with their quotes" width="880" />
+</div>
+
+**The LLM only names the parts.** It returns a `TASK: figure` spec ([`prompts.FIGURE_SYSTEM`](backend/services/llm/prompts.py)):
+
+```json
+{
+  "direction": "LR",
+  "components": [
+    {"id": "c1", "label": "Random points in the unit square", "kind": "input", "group": "g1",
+     "quote": "sampling random points in the unit square"},
+    {"id": "c2", "label": "Test x^2 + y^2 <= 1", "kind": "process", "group": "g1", "quote": "..."}
+  ],
+  "relations": [{"from": "c1", "to": "c2", "label": "each point"}],
+  "groups": [{"id": "g1", "label": "Monte Carlo estimator"}]
+}
+```
+
+`kind` is one of `input`, `process`, `model`, `output`, `data`, `check` and sets the box style; `group` draws a dashed frame around related boxes; every component carries a verbatim `quote` from the paper (an untraced quote is a warning). The prompt asks for 3 to 12 components of about five words each.
+
+**A fixed renderer draws it.** [`services/figure/render.py`](backend/services/figure/render.py) is deterministic code with no LLM in it: a layered layout (cycles are broken, boxes ordered within a layer by their neighbours' positions), labels wrapped to at most three lines, everything snapped to a 4 px grid. The same spec gives the same bytes.
+
+**A hard gate checks it.** [`services/figure/gate.py`](backend/services/figure/gate.py) checks the spec (2 to 16 components, unique ids, labels present, relations and groups that exist) and then the SVG against the spec: it must parse, hold no `script`, `foreignObject`, `image`, `iframe` or `use` element, no event attribute and no external link; it needs a valid `viewBox`; and **every component must be in the SVG** with exactly its label text, exactly one rect, inside the `viewBox` and overlapping no other box. A spec error triggers one re-ask. A figure that fails the gate is not saved, the reasons are kept in `figure_issues` and shown in the tab, and the job still completes.
+
+**Editable.** The output is plain SVG, one group per part, so it opens in any SVG editor or a text editor: components are `<g id="c-<id>" class="component kind-<kind>">` with one `<rect>` and a `<text>`, relations are `<g class="relation" id="e-<from>-<to>-<n>">`, groups are `<g class="group" id="g-<id>">`. Each box has a `<title>` tooltip with its label and the paper quote, and the root has a `<title>` and `<desc>`. The tab offers a **Download SVG** link. On a phone the figure scrolls inside its card and opens full size on tap.
 
 ---
 
@@ -199,15 +402,20 @@ flowchart LR
     Q -->|deliver task| W[Celery worker]
     subgraph Pipeline [run_pipeline]
       W --> I[Ingest<br/>PDF / arXiv / text]
-      I --> AN[Analyze claim<br/>LLM]
-      AN --> G[Generate Python<br/>LLM]
+      I --> AN[Analyze claim + spec<br/>LLM, lint, freeze]
+      AN --> FG[Method figure<br/>LLM spec, SVG renderer, gate]
+      AN --> G[Generate Python<br/>LLM, uses p2s]
       G --> S[Sandbox exec<br/>rlimits + timeout]
-      S -->|non-zero exit| R[Repair<br/>LLM]
+      S -->|non-zero exit or preflight fails| R[Repair<br/>LLM]
       R --> S
-      S --> SU[Summarize<br/>LLM]
+      S --> SO[Solids<br/>v3d meshing]
+      SO --> J[Judge + reproduction<br/>plain code]
+      J --> SU[Summarize<br/>LLM]
     end
     W -->|write job state| Q
-    S -->|figures / GIFs| V[(Artifacts volume)]
+    S -->|figures / GIFs / checks.json| V[(Artifacts volume)]
+    SO -->|GLB + scene.resolved.json| V
+    FG -->|method.svg| V
     V -->|GET /api/artifacts| U
 ```
 
@@ -248,12 +456,17 @@ queued → ingesting → analyzing → generating → executing ⇄ repairing �
 | `source_kind` / `source_ref` | str | `pdf`\|`arxiv`\|`text` and the filename / arXiv id. |
 | `title` | str | Display title. |
 | `created_at` / `updated_at` | ISO str | Timestamps. |
-| `llm_provider` | str | `anthropic` or `mock`. |
+| `llm_provider` | str | The provider's name, e.g. `anthropic`, `google` or `mock`. |
 | `paper_excerpt` | str | First 4k chars of the ingested text. |
-| `analysis` | obj | `{ claim, why_it_matters, simulation_plan }`. |
+| `analysis` | obj | `{ claim, why_it_matters, simulation_plan, checks[], control_hint, reported_numbers[], open_choices[] }`. Frozen once `spec_hash` is set. |
+| `spec_hash` / `spec_frozen_at` / `spec_issues` | str / ISO str / list | sha256 of the frozen analysis, when it was frozen, and the lint's errors and warnings. |
 | `code` | str | The generated Python. |
-| `execution` | obj | `{ returncode, stdout, stderr, duration_seconds, artifacts[], result_json, attempt, timed_out }`. |
-| `verdict` | str | `supported` \| `refuted` \| `inconclusive` \| `error`. |
+| `execution` | obj | `{ returncode, stdout, stderr, duration_seconds, artifacts[], scene, result_json, checks, attempt, timed_out }`. `checks` is the parsed `checks.json`; `scene` points at `scene.resolved.json` when the scene has solids. |
+| `verdict` | str | The **judged** verdict: `supported` \| `refuted` \| `inconclusive` \| `error`. |
+| `verdict_claimed` | str | What the script itself said in `p2s.finish`. Never used for the verdict. |
+| `judgement` | obj | `{ verdict, reasons[], rows[], controls[] }`: one row per check with its status, plus the controls. |
+| `reproduction` | obj | `{ headline, rows[], choices[], extra_decisions[], deviations[] }`. |
+| `figure_spec` / `figure` / `figure_issues` | obj / str / list | The method figure spec, the path of `method.svg` (null if it failed the gate), and the gate's messages. |
 | `summary` | str | Plain-language conclusion. |
 | `error` | str \| null | Set if the pipeline threw. |
 
@@ -273,7 +486,7 @@ paper2sim **executes LLM-generated code**, so [`executor.py`](backend/services/s
 - a **wall-clock timeout** (`SANDBOX_TIMEOUT_SECONDS + 5`) that kills the subprocess; the run is marked `timed_out`;
 - `os.setsid()` so the child gets its own process group.
 
-Only image/animation files produced in the run dir are collected as artifacts, and stdout/stderr are truncated before storage.
+The script is started through a tiny launcher that puts [`sandbox_lib`](backend/sandbox_lib) (the `p2s` package) on `sys.path`. Only image/animation files produced in the run dir are collected as artifacts, `checks.json` is read back into `execution.checks`, and stdout/stderr are truncated before storage. v3d never runs in the sandbox; see [Solid bodies](#solid-bodies-v3dprinter).
 
 > ⚠️ **This still runs model-authored code with the worker's OS privileges.** That is an acceptable trade-off for a **locally-run personal project**, but not for a multi-tenant deployment. See [Production hardening](#production-hardening).
 
@@ -299,9 +512,9 @@ class LLMProvider(Protocol):
 - `openrouter` → [`OpenRouterProvider`](backend/services/llm/openrouter.py) (many models via one API, `OPENROUTER_MODEL`);
 - `mock` → [`MockProvider`](backend/services/llm/mock.py).
 
-Groq, Cerebras, Google, and OpenRouter all share one tiny [OpenAI-compatible client](backend/services/llm/openai_compat.py) (base URL + key + model, with 429 backoff), so adding another such provider is a few lines.
+Groq, Cerebras, Google, and OpenRouter all share one tiny [OpenAI-compatible client](backend/services/llm/openai_compat.py) (base URL + key + model; it retries up to 4 attempts on 429, 5xx and network timeouts, honouring `Retry-After`), so adding another such provider is a few lines.
 
-The **mock** provider keys off a `TASK:` line embedded at the top of each system prompt and returns a fixed, mutually-consistent set of responses (analysis, a guaranteed-to-run simulation, and a summary) built around Monte Carlo π. Real models ignore that line. This makes the app runnable offline and makes the pipeline tests fully deterministic.
+The **mock** provider keys off a `TASK:` line embedded at the top of each system prompt and returns a fixed, mutually-consistent set of responses (analysis with its frozen spec, a method figure spec, a guaranteed-to-run simulation that records through `p2s`, and a summary) built around Monte Carlo π. Real models ignore that line. This makes the app runnable offline and makes the pipeline tests fully deterministic.
 
 Adding a provider is a ~20-line file - see [Extending paper2sim](#extending-paper2sim).
 
@@ -358,8 +571,17 @@ List recent jobs (newest first).
 ### `GET /api/jobs/{id}`
 Full [`JobRecord`](#job-lifecycle--data-model). Poll this for live progress; returns 404 if unknown.
 
+### `GET /api/jobs/{id}/reproduction.md`
+The [reproduction report](#reproduction-report) as a Markdown download (`REPRODUCTION-<id>.md`). 404 if the job is unknown, 409 if it has no analysis yet.
+
 ### `GET /api/artifacts/{job_id}/run_{n}/figure_*.png|gif`
-Serves generated figures/animations (paths come from `execution.artifacts`).
+Serves generated figures/animations (paths come from `execution.artifacts`). The same route serves the other artifacts of a run:
+
+| Path | What |
+|------|------|
+| `{job_id}/method.svg` | The [method figure](#method-figure) (`job.figure`). |
+| `{job_id}/run_{n}/solid_{k}.glb` | The meshed [solid](#solid-bodies-v3dprinter) `k`. |
+| `{job_id}/run_{n}/scene.resolved.json` | `scene.json` with each solid's `glb`, `offset`, `bounds` and `stats` filled in (`execution.scene`). |
 
 ### `GET /api/health`
 `{ "status": "ok" }`.
@@ -393,6 +615,7 @@ All settings have working defaults ([`core/config.py`](backend/core/config.py); 
 | `SANDBOX_MAX_MEMORY_MB` | `2048` | Address-space cap for generated code (Linux). |
 | `SANDBOX_MAX_OUTPUT_MB` | `50` | Max size of any file the script writes. |
 | `SANDBOX_MAX_PROCS` | `256` | Process/thread cap for generated code. |
+| `V3D_BIN` | `v3d` | Name or path of the `v3d` CLI the worker uses to mesh [solids](#solid-bodies-v3dprinter). Absent means solids show an error and nothing else changes. |
 | `UPLOADS_DIR` / `ARTIFACTS_DIR` | `/data/uploads`, `/data/artifacts` | Storage paths (shared volume). |
 | `RATE_LIMIT_SUBMIT` | `20` | Submissions per window, per IP. |
 | `RATE_LIMIT_WINDOW_SECONDS` | `3600` | Rate-limit window length. |
@@ -404,18 +627,18 @@ All settings have working defaults ([`core/config.py`](backend/core/config.py); 
 A single-page React + Vite + TypeScript app ([`frontend/src`](frontend/src)). The design idea is a paper going in and an experiment coming out: a light **paper sheet** on the left, a dark **lab** on the right, joined by a four-stage pipeline.
 
 <div align="center">
-  <img src="docs/img/start-desktop.png" alt="Start screen: a command-style input on the paper sheet and the runs ledger in the lab" width="880" />
+  <img src="docs/img/v2/start-desktop.png" alt="Start screen: a command-style input on the paper sheet and the runs ledger in the lab" width="880" />
 </div>
 
 - **Start screen** - the paper sheet is a single command-style input (`arXiv id, URL, or paste the text`, with a paperclip for PDFs, three example chips and a `Simulate` button). The lab shows the runs ledger (status, paper, verdict, duration).
-- **Paper sheet** - the title, the extracted claim in quotation rules, source / model / start time, and a rubber-stamp verdict (`SUPPORTED`, `REFUTED` or `INCONCLUSIVE`) that lands when the run finishes.
+- **Paper sheet** - the title, the extracted claim in quotation rules, source / model / start time, and a rubber-stamp verdict (`SUPPORTED`, `REFUTED` or `INCONCLUSIVE`) that lands when the run finishes. It shows the **judged** verdict, with a `script claimed: ...` line when the script said something different.
 - **Pipeline** - `extract claim`, `write simulation`, `run in sandbox`, `verdict`. The active stage shows a canvas "thinking orb"; a failed stage shows the reason and a `Try again` button.
-- **Lab tabs** - `Result` (figures with captions and the conclusion), `3D` (the three.js viewer), `Code` (line numbers and a copy button), `Log` (sandbox output).
+- **Lab tabs** - `Result` (figures with captions and the conclusion), `Method` (the [method figure](#method-figure) and its components), `Checks` (judged verdict with reasons, the check and control tables, the spec hash), `Reproduction` (the [report](#reproduction-report) and its download), `3D` (the three.js viewer, with [solids](#solid-bodies-v3dprinter)), `Code` (line numbers and a copy button), `Log` (sandbox output). A tab is enabled only when the job has what it shows, so runs recorded before these features simply lack the new tabs.
 - **Mobile** - under 900 px the sheet stacks above the lab, the pipeline becomes a vertical list and the 3D viewer gets a 4:3 box.
 
 | Running | Failed |
 |---------|--------|
-| <img src="docs/img/running-desktop.png" alt="A run in progress at the sandbox stage" /> | <img src="docs/img/failed-desktop.png" alt="A run that failed at write simulation" /> |
+| <img src="docs/img/v2/running-desktop.png" alt="A run in progress at the sandbox stage" /> | <img src="docs/img/v2/failed-desktop.png" alt="A run that failed at write simulation" /> |
 
 Source map:
 
@@ -425,7 +648,7 @@ Source map:
 - [`api.ts`](frontend/src/lib/api.ts) - a typed client using same-origin `/api` URLs; [`pipeline.ts`](frontend/src/lib/pipeline.ts) maps a job record to stage states.
 - [`tokens.css`](frontend/src/styles/tokens.css) - every color, space, radius and type size. Fonts are Geist and Geist Mono, self-hosted from the `geist` package.
 
-The `start` ledger rows, `result-supported` and `result-inconclusive` show recorded runs (real figures; the claim text comes from the recorded run screenshots), `3d` is the offline mock provider's real output, and `running`, `failed` and the other states are sample data with placeholder titles; fields the record lacks, such as start time and duration, show a dash.
+The `start` ledger rows, `result-supported` and `result-inconclusive` show recorded runs (real figures; the claim text comes from the recorded run screenshots). `method`, `checks`, `reproduction` and `3d` are the real output of the backend pipeline on the offline mock provider. `checks-claimed-vs-judged` is a **constructed** example (the mock run with two measurements edited and judged by the real gate). `running`, `failed` and the other states are sample data with placeholder titles; fields the record lacks, such as start time and duration, show a dash.
 
 The backend does not record which stage failed, so the UI infers it from what the worker saved (no claim: extract, no code: write, no clean run: sandbox).
 
@@ -461,12 +684,16 @@ npm install
 npm run dev                     # proxies /api to http://localhost:8000
 ```
 
-**Regenerate the UI screenshots (no backend needed):** [`frontend/e2e`](frontend/e2e) stubs every `/api` call with fixture jobs built from the recorded runs, the mock provider's real output (`python3 make_mock_run.py` rebuilds it) and a few sample states.
+**Regenerate the UI screenshots (no running backend needed):** [`frontend/e2e`](frontend/e2e) stubs every `/api` call with fixture jobs built from the recorded runs, the mock provider's real pipeline output and a few sample states. `make_mock_run.py` runs the real `run_pipeline` on the mock provider (it needs the backend dependencies, and `V3D_BIN` for the solid) and rebuilds `mock-run/`:
+
+```bash
+cd frontend/e2e && V3D_BIN=/path/to/v3d ../../backend/.venv/bin/python make_mock_run.py
+```
 
 ```bash
 cd frontend && npm run dev &    # note the port Vite prints
 npm i --no-save playwright-core && npx playwright-core install chromium
-node e2e/shots.mjs docs/img http://localhost:5173
+node e2e/shots.mjs docs/img/v2 http://localhost:5173
 ```
 
 The script also asserts the stamp word, the pipeline states, the tabs and that nothing scrolls horizontally at 390 px and 1440 px.
@@ -479,14 +706,27 @@ A [`Makefile`](Makefile) wraps the common tasks: `make up`, `make down`, `make l
 
 The suite ([`backend/tests`](backend/tests)) runs against the deterministic **mock** provider, so it needs no API key and no live Redis (Redis calls are monkeypatched):
 
-- **`test_pipeline`** - runs `run_pipeline` end-to-end and asserts the job completes, produces a `.gif` artifact, and reports `supported`. This genuinely executes the sandbox.
-- **`test_sandbox`** - a valid script produces an artifact + parseable `RESULT_JSON`; an infinite loop is killed by the limits.
-- **`test_api`** - submit creates a job; missing input → 400; unknown job → 404; health check.
+- **`test_pipeline`** - runs `run_pipeline` end-to-end and asserts the job completes, produces a `.gif` artifact, freezes the spec, is judged `supported`, builds the reproduction report, and repairs a script that omits a check. It also asserts the gate overrides a script that claims too much. This genuinely executes the sandbox.
+- **`test_spec`**, **`test_gate`** - the spec lint (non-discriminating checks, untraced quotes, the freeze hash) and every gate status, the control rules and the verdict table.
+- **`test_p2s`** - the instrument library: `measure`, `control`, `decide`, `deviation`, `finish`, `mc_mean`, `fit_power_law`, `exact`.
+- **`test_reproduction`** - the report statuses, default tolerances, decisions, deviations and the Markdown.
+- **`test_figure`** - the figure renderer (layout, wrapping, escaping), the hard gate, and the pipeline's figure step.
+- **`test_solids`** - solid meshing with v3d (see below), plus the case where the binary is missing.
+- **`test_openai_compat`** - the shared LLM client retries 429, 5xx and timeouts.
+- **`test_sandbox`**, **`test_api`**, **`test_ingest`**, **`test_extract`** - the sandbox limits, the HTTP routes, ingestion and parsing.
 
 ```bash
 cd backend && source .venv/bin/activate
 ruff check . && pytest        # or: make test  (runs inside the image)
 ```
+
+Tests that need the v3d binary carry the `v3d` marker and are **skipped when it is absent**. Point `V3D_BIN` at a built binary to run them:
+
+```bash
+V3D_BIN=/path/to/v3d pytest -m v3d
+```
+
+On the author's machine, with no `V3D_BIN` the full suite ran `124 passed, 5 skipped`, and `pytest -m v3d` with `V3D_BIN` set ran `6 passed`. `ruff check .` is clean.
 
 ---
 
@@ -495,6 +735,7 @@ ruff check . && pytest        # or: make test  (runs inside the image)
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push/PR:
 
 - **backend** - `pip install`, `ruff check`, `pytest` (with `LLM_PROVIDER=mock`);
+- **solids** - builds the `v3d` CLI with `cargo install` at the pinned v3dprinter revision (cached by that revision), then runs `ruff check` and `pytest -m v3d` with `V3D_BIN` set, so the meshing tests actually run;
 - **frontend** - `npm ci`, `npm run build` (type-checks with strict TS).
 
 ---
@@ -512,13 +753,19 @@ paper2sim/
 │   │   └── deps.py           # shared dependencies (rate_limit)
 │   ├── core/config.py        # pydantic-settings
 │   ├── models/job.py         # JobRecord, Analysis, ExecutionResult, JobStatus
-│   ├── helpers/parsing.py    # pure helpers: extract_code, parse_analysis, derive_verdict
+│   ├── helpers/parsing.py    # pure helpers: extract_code, parse_analysis, parse_figure, claimed_verdict
+│   ├── sandbox_lib/p2s/      # the instrument library generated scripts import
 │   ├── services/             # domain logic
 │   │   ├── pipeline.py       # the ingest→…→summarize Celery task
+│   │   ├── spec.py           # lint + sha256 freeze of the analysis spec
+│   │   ├── gate.py           # preflight + judge: the verdict, from spec and measurements
+│   │   ├── reproduction.py   # paper-vs-measured report + REPRODUCTION.md
+│   │   ├── figure/           # render.py (deterministic SVG) · gate.py (hard checks)
+│   │   ├── solids.py         # mesh scene solids with the v3d CLI
 │   │   ├── ingest/           # pdf.py · arxiv.py · __init__ (dispatch)
 │   │   ├── llm/              # base · anthropic · groq · cerebras · google · openrouter · mock · prompts
 │   │   └── sandbox/executor.py  # resource-limited code runner
-│   ├── tests/                # api · pipeline · sandbox · ingest · extract
+│   ├── tests/                # api · pipeline · sandbox · ingest · extract · spec · gate · p2s · reproduction · figure · solids · openai_compat
 │   └── Dockerfile · requirements*.txt · pyproject.toml
 ├── frontend/
 │   ├── src/
@@ -526,9 +773,9 @@ paper2sim/
 │   │   ├── lib/              # api client · pipeline stage logic · source detection
 │   │   ├── components/       # SubmitForm · PaperSheet · Pipeline · Stamp · Lab · JobList · Scene3D
 │   │   └── styles/           # tokens.css · app.css
-│   ├── e2e/                  # Playwright fixtures + screenshot script (API stubbed)
+│   ├── e2e/                  # Playwright fixtures + screenshot script (API stubbed) + make_mock_run.py
 │   └── Dockerfile · nginx.conf · vite.config.ts · package.json
-├── docs/                     # UI screenshots (img/) + generated run artifacts
+├── docs/                     # UI screenshots (img/, img/v2/) + generated run artifacts
 ├── docker-compose.yml · Makefile · .env.example
 └── .github/workflows/ci.yml
 ```
@@ -561,7 +808,11 @@ This project is built to run locally. Before exposing it publicly or to untruste
 
 **Add an LLM provider:** create `services/llm/openai.py` implementing `complete(system, user) -> str` and a `name`, then wire it into [`get_provider()`](backend/services/llm/base.py).
 
-**Change what "proof" means:** edit the prompts in [`services/llm/prompts.py`](backend/services/llm/prompts.py) - e.g. require statistical tests, error bars, or a specific figure set. The output contract (figures + `RESULT_JSON`) is the only thing the executor depends on.
+**Change what "proof" means:** the rules live in code, not in the prompts. Edit the status and verdict rules in [`services/gate.py`](backend/services/gate.py) (and their tests in `test_gate.py`), or the lint in [`services/spec.py`](backend/services/spec.py). To give scripts a new instrument, add it to [`sandbox_lib/p2s`](backend/sandbox_lib/p2s), document it in the generate prompt in [`services/llm/prompts.py`](backend/services/llm/prompts.py), and cover it in `test_p2s.py`. What the executor depends on is the figures plus `checks.json`.
+
+**New figure kinds or styles:** the method figure's box styles are the `_STYLE` table in [`services/figure/render.py`](backend/services/figure/render.py); a new `kind` also needs adding to the `FigureKind` type in [`models/job.py`](backend/models/job.py) and the frontend.
+
+**More solid primitives:** these are whatever v3d supports. Extend the language notes in the generate prompt; the meshing in [`services/solids.py`](backend/services/solids.py) does not care which primitives the source uses.
 
 **Full-text papers:** extend [`services/ingest/arxiv.py`](backend/services/ingest/arxiv.py) to fetch and parse the PDF instead of just the abstract.
 
@@ -578,6 +829,8 @@ This project is built to run locally. Before exposing it publicly or to untruste
 | `429 Too Many Requests` | Rate limit hit; wait for `Retry-After`, or raise `RATE_LIMIT_SUBMIT`. |
 | arXiv submissions error | Network egress to `export.arxiv.org` is required by the worker; check connectivity / the id format. |
 | Real LLM not used | `LLM_PROVIDER=auto` falls back to `mock` when `ANTHROPIC_API_KEY` is empty. Set the key, or `LLM_PROVIDER=anthropic`. |
+| A 3D solid shows `solids need the v3d binary on the worker; not installed` | The worker has no `v3d` on its `PATH`. Rebuild the image (it builds v3d), or set `V3D_BIN` to a built binary. |
+| Verdict is `inconclusive` though the plots look right | Open the Checks tab: the reasons name the check that is `underpowered`, `not covered` or `borderline`, or the missing/too-loose control. |
 | Artifacts 404 in the UI | Backend and worker must share the same `/data` volume (they do in `docker-compose.yml`). |
 
 ---
