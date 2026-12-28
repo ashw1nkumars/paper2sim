@@ -252,11 +252,18 @@ def _layout(spec: FigureSpec) -> Layout:
         chain_ends.append((a, b))
         dag.add_edge(a, b)
     layer_of: dict[str, int] = {}
-    layers: list[list[str]] = []
-    for gen in nx.topological_generations(dag):
+    for li, gen in enumerate(nx.topological_generations(dag)):
         for n in gen:
-            layer_of[n] = len(layers)
-        layers.append(sorted(gen, key=ids.index))
+            layer_of[n] = li
+    # a source sits just before its nearest successor, not pinned to the first layer
+    for n in ids:
+        if dag.in_degree(n) == 0 and dag.out_degree(n) > 0:
+            layer_of[n] = min(layer_of[s] for s in dag.successors(n)) - 1
+    used = sorted(set(layer_of.values()))
+    layers: list[list[str]] = [[] for _ in used]
+    for n in ids:
+        layer_of[n] = used.index(layer_of[n])
+        layers[layer_of[n]].append(n)
 
     # long edges get one dummy node per skipped layer so they are ordered and routed too
     rank = {n: i for i, n in enumerate(ids)}
