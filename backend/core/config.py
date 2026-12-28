@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     sandbox_max_output_mb: int = 50
     sandbox_max_procs: int = 256
 
+    # --- Solids -------------------------------------------------------------
+    v3d_bin: str = "v3d"  # name or path of the v3d CLI that meshes scene solids
+
     # --- Storage ------------------------------------------------------------
     uploads_dir: str = "/data/uploads"
     artifacts_dir: str = "/data/artifacts"

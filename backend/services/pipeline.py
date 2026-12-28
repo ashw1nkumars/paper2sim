@@ -14,7 +14,7 @@ import store
 from core.config import get_settings
 from helpers.parsing import claimed_verdict, extract_code, parse_analysis, parse_figure
 from models.job import ExecutionResult, JobRecord, JobStatus, Judgement
-from services import gate, reproduction, spec
+from services import gate, reproduction, solids, spec
 from services.figure import gate as figure_gate
 from services.figure.render import render
 from services.ingest import get_text
@@ -148,6 +148,12 @@ def run_pipeline(self, job_id: str) -> str:  # noqa: ARG001 (self required by bi
                         prompts.REPAIR_SYSTEM, prompts.repair_user(code, feedback, analysis)
                     )
                 )
+
+        # 4b. Mesh the scene's solids (optional, never fails the job) --------
+        if execution is not None and execution.returncode == 0:
+            solids.resolve_scene(job_id, execution)
+            job.execution = execution
+            store.save_job(job)
 
         # 5. Judge, then summarize -----------------------------------------
         store.set_status(job, JobStatus.summarizing)

@@ -1,7 +1,10 @@
 """End-to-end pipeline runs using the offline mock provider and an in-memory store."""
 
 import json
+import shutil
 from pathlib import Path
+
+import pytest
 
 import store as store_mod
 from core.config import get_settings
@@ -91,7 +94,7 @@ def test_pipeline_end_to_end_with_mock(monkeypatch):
     assert final.execution and final.execution.returncode == 0
     assert any(a.endswith(".gif") for a in final.execution.artifacts)
     assert not any(a.endswith(("checks.json", "_launch.py")) for a in final.execution.artifacts)
-    assert final.execution.scene and final.execution.scene.endswith("scene.json")
+    assert final.execution.scene and final.execution.scene.endswith("scene.resolved.json")
     assert final.verdict == "supported"
     assert final.verdict_claimed == "supported"
     assert len(final.spec_hash) == 64 and final.spec_frozen_at
@@ -188,3 +191,17 @@ def test_repair_asks_for_undecided_choices_and_unmeasured_reported_numbers(monke
     assert len(repairs) == 1 and "open choices were not decided: U1, U2" in repairs[0]
     assert "Open choices (one p2s.decide each" in repairs[0]
     assert jobs["job6"].verdict == "supported"
+
+
+@pytest.mark.v3d
+def test_pipeline_meshes_the_mock_octant(monkeypatch):
+    if shutil.which(get_settings().v3d_bin) is None:
+        pytest.skip("the v3d binary is not available")
+    jobs = _setup(monkeypatch, "job_v3d")
+    run(jobs, "job_v3d")
+    final = jobs["job_v3d"]
+    assert final.verdict == "supported"
+    assert final.execution.scene.endswith("scene.resolved.json")
+    scene = json.loads((Path(get_settings().artifacts_dir) / final.execution.scene).read_text())
+    (solid,) = [o for o in scene["objects"] if o["kind"] == "solid"]
+    assert solid["glb"].endswith(".glb") and "error" not in solid

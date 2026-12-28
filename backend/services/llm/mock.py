@@ -94,7 +94,15 @@ scene = {
             "points": scene_pts.round(4).tolist(),
             "colors": colors.round(3).tolist(),
             "size": 0.02,
-        }
+        },
+        {
+            "kind": "solid",
+            "v3d": "(sphere(r=1) |> at(0, 0, -1)) & (box(1, 1, 1) |> at(0.5, 0.5, 0))",
+            "center": [0.5, 0.5, 0.5],
+            "color": "#9ca3af",
+            "opacity": 0.25,
+            "label": "unit sphere octant",
+        },
     ],
 }
 with open("scene.json", "w") as fh:
