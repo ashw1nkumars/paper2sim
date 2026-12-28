@@ -77,9 +77,15 @@ def _row(
         row.diff = value - r.value
         row.rel_diff = row.diff / abs(r.value) if r.value != 0 else None
         d = abs(row.diff)
-        row.status = "match" if d <= tol else "mismatch" if d > tol + _Z * s else "unclear"
+        # Same rule as the gate: an error bar wider than the tolerance cannot confirm a match.
+        if _Z * s > tol:
+            row.status = "mismatch" if d > tol + _Z * s else "unclear"
+        else:
+            row.status = "match" if d <= tol else "mismatch" if d > tol + _Z * s else "unclear"
         if stderr is None and not exact:
             row.note = "no error bar"
+        elif _Z * s > tol:
+            row.note = f"error bar 2s = {_Z * s:.3g} is wider than the tolerance"
     skipped = [x for x in devs if not x.comparable and _names(x.text, r)]
     if skipped:
         row.status = "not_comparable"
