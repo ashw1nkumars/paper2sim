@@ -73,6 +73,8 @@ def test_octant_meshes_to_glb():
     assert all(abs(v) < 0.01 for v in obj["offset"])
     assert obj["stats"]["volume"] == pytest.approx(0.524, abs=0.02)
     assert obj["stats"]["watertight"] is True
+    assert obj["bounds"]["min"] == pytest.approx([0, 0, 0], abs=0.01)
+    assert obj["bounds"]["max"] == pytest.approx([1, 1, 1], abs=0.01)
 
 
 @pytest.mark.v3d
