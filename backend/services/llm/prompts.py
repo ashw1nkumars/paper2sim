@@ -75,6 +75,47 @@ def analyze_retry_user(paper_text: str, issues: list[SpecIssue]) -> str:
     )
 
 
+# --- Figure ----------------------------------------------------------------
+FIGURE_SYSTEM = """TASK: figure
+You turn a paper's METHOD into the spec of a method diagram: boxes for the components of
+the method and arrows for how data flows between them. Draw what the paper does, not
+a simulation of it. A fixed program lays the diagram out, so you only name the parts.
+Respond with ONLY a JSON object (no prose, no code fences) of the form:
+{
+  "direction": "LR",
+  "components": [
+    {"id": "c1", "label": "short label", "kind": "input", "group": null,
+     "quote": "text copied verbatim from the paper"}
+  ],
+  "relations": [
+    {"from": "c1", "to": "c2", "label": "optional"}
+  ],
+  "groups": [
+    {"id": "g1", "label": "name of a set of related components"}
+  ]
+}
+Rules: 3 to 12 components. "direction" is "LR" (left to right) or "TB" (top to bottom).
+"label" is at most about 5 words. "kind" is one of input, process, model, output, data,
+check. "group" is a group id or null. Every relation endpoint must be a component id.
+A relation label is optional and at most 3 words. "quote" must be copied verbatim from
+the paper text. Component ids must be unique."""
+
+
+def figure_user(analysis: Analysis, paper_text: str) -> str:
+    return (
+        f"Testable claim: {analysis.claim}\n\nPaper text:\n\n{paper_text}\n\n"
+        "Return the JSON object described above."
+    )
+
+
+def figure_retry_user(analysis: Analysis, paper_text: str, problems: list[str]) -> str:
+    listed = "\n".join(f"- {p}" for p in problems)
+    return (
+        f"{figure_user(analysis, paper_text)}\n\nYour previous figure spec had these "
+        f"problems:\n{listed}\n\nFix them and return the complete corrected JSON object."
+    )
+
+
 # --- Generate --------------------------------------------------------------
 GENERATE_SYSTEM = """TASK: generate
 You write a single self-contained Python 3 script that runs a simulation to test
