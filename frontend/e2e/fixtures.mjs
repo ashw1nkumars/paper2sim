@@ -5,8 +5,11 @@
 //    README table of recorded runs; the claim text is transcribed from the repo's recorded UI
 //    screenshots of those runs; the figure is the real docs/runs/*.png. Fields the record does not
 //    state (timestamps, durations, code, logs, summary, plan) are left empty and the UI shows a dash.
-//  - MOCK run: the real output of the deterministic mock provider (make_mock_run.py runs the script
-//    in backend/services/llm/mock.py). It feeds the 3D, Code and Log tabs.
+//  - MOCK run: the real output of the backend pipeline on the deterministic mock provider
+//    (make_mock_run.py runs run_pipeline). It feeds the Method, Checks, Reproduction, 3D, Code and
+//    Log tabs.
+//  - CONSTRUCTED run: the mock run with two measurements edited, judged by the real gate.judge, so
+//    the script claims "supported" while the gate says "refuted". Not a real run.
 //  - SAMPLE rows (running, failed, queued): invented states with generic titles, not results.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -19,7 +22,9 @@ export const NOW = Date.parse("2026-12-23T14:30:00Z");
 const ago = (sec) => new Date(NOW - sec * 1000).toISOString();
 
 const mockRun = JSON.parse(readFileSync(join(here, "mock-run", "run.json"), "utf8"));
-export const scene = JSON.parse(readFileSync(join(here, "mock-run", "scene.json"), "utf8"));
+export const scene = JSON.parse(readFileSync(join(here, "mock-run", "scene.resolved.json"), "utf8"));
+export const reproductionMd = readFileSync(join(here, "mock-run", "REPRODUCTION.md"), "utf8");
+const constructedRecord = JSON.parse(readFileSync(join(here, "mock-run", "refuted.json"), "utf8"));
 
 const blank = {
   paper_excerpt: "",
@@ -96,6 +101,9 @@ export const figureFiles = {
   "rec-cs-hyperloglog/run_1/cs_cardinality.png": ["recorded/cs_cardinality.png", "image/png"],
   "mock-run/run_1/figure_1.png": ["mock-run/figure_1.png", "image/png"],
   "mock-run/run_1/figure_2.gif": ["mock-run/figure_2.gif", "image/gif"],
+  "mock-run/run_1/figure_3.png": ["mock-run/figure_3.png", "image/png"],
+  "mock-run/run_1/solid_0.glb": ["mock-run/solid_0.glb", "model/gltf-binary"],
+  "mock-run/method.svg": ["mock-run/method.svg", "image/svg+xml"],
 };
 
 export const readFigure = (rel) => ({
@@ -103,30 +111,16 @@ export const readFigure = (rel) => ({
   contentType: figureFiles[rel][1],
 });
 
-// Real output of the mock provider. Only the timestamps are unknown.
-export const mockJob = {
-  ...blank,
-  id: "mock-run",
-  status: "completed",
-  source_kind: "text",
-  source_ref: "pasted.txt",
-  title: "Pasted text",
-  llm_provider: "mock",
-  analysis: mockRun.analysis,
-  code: mockRun.code,
-  execution: {
-    returncode: 0,
-    stdout: mockRun.stdout,
-    stderr: mockRun.stderr,
-    duration_seconds: mockRun.duration_seconds,
-    artifacts: ["mock-run/run_1/figure_1.png", "mock-run/run_1/figure_2.gif"],
-    scene: "mock-run/run_1/scene.json",
-    result_json: null,
-    attempt: 1,
-    timed_out: false,
-  },
-  verdict: "supported",
-  summary: mockRun.summary,
+// Real output of the pipeline on the mock provider. Timestamps are blanked (the UI shows a dash).
+const real = mockRun.job;
+export const mockJob = { ...real, created_at: "", updated_at: "" };
+
+// A constructed example, see the header: same spec and run, edited measurements, real gate.
+export const constructedJob = {
+  ...constructedRecord,
+  title: "Pasted text (constructed example)",
+  created_at: "",
+  updated_at: "",
 };
 
 const sampleAnalysis = (claim) => ({ claim, why_it_matters: "", simulation_plan: "" });
@@ -176,4 +170,4 @@ export const sampleJobs = [
 // The list endpoint: three recorded runs plus the sample states.
 export const jobs = [...recordedJobs, ...sampleJobs];
 // Every job the detail endpoint can serve.
-export const allJobs = [...jobs, mockJob];
+export const allJobs = [...jobs, mockJob, constructedJob];
