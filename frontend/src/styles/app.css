@@ -748,6 +748,28 @@ button:disabled {
   margin-left: calc(var(--s-4) * -1);
 }
 
+@media (max-width: 899px) {
+  /* Too many tabs for a phone: scroll the strip, never the page. */
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tabs .tab {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .tabs .tab::after {
+    bottom: 0;
+  }
+}
+
 .tab {
   position: relative;
   min-height: var(--hit);
@@ -1384,9 +1406,15 @@ button:disabled {
   text-underline-offset: 3px;
 }
 
+.cell-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+}
+
 .repro-note {
   display: block;
-  margin-top: var(--s-1);
   font-size: var(--fs-2xs);
   color: var(--muted);
   white-space: normal;

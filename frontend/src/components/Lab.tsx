@@ -277,12 +277,14 @@ function Reproduction({ job }: { job: Job }) {
                         : `${signed(r.diff)}${r.rel_diff == null ? "" : ` (${signed(r.rel_diff * 100)}%)`}`}
                     </td>
                     <td data-label="Status">
-                      <span className={`badge badge-${r.status}`}>{REPRO_TEXT[r.status]}</span>
-                      <span className="repro-note">
-                        tolerance {num(r.tolerance, 3)}
-                        {r.default_tolerance && " (default)"}
-                        {r.untraced && ", untraced quote"}
-                        {r.note && `, ${r.note}`}
+                      <span className="cell-stack">
+                        <span className={`badge badge-${r.status}`}>{REPRO_TEXT[r.status]}</span>
+                        <span className="repro-note">
+                          tolerance {num(r.tolerance, 3)}
+                          {r.default_tolerance && " (default)"}
+                          {r.untraced && ", untraced quote"}
+                          {r.note && `, ${r.note}`}
+                        </span>
                       </span>
                     </td>
                     <td className="wrap" data-label="Where">{r.where || "n/a"}</td>

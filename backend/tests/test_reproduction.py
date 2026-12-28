@@ -39,8 +39,8 @@ def status(r: ReportedNumber, measured, stderr=0.0, exact=False, deviations=()):
     return rep.rows[0]
 
 
-def test_match_within_tolerance_even_with_error_bar():
-    row = status(rn(), 1.05, 0.2)
+def test_match_within_tolerance_with_a_narrow_error_bar():
+    row = status(rn(), 1.05, 0.04)
     assert row.status == "match"
     assert round(row.diff, 6) == 0.05 and round(row.rel_diff, 6) == 0.05
 
@@ -187,3 +187,9 @@ def test_route_404_and_409(monkeypatch):
     assert client.get("/api/jobs/nope/reproduction.md").status_code == 404
     client = _client(monkeypatch, _job(analysis=None))
     assert client.get("/api/jobs/job9/reproduction.md").status_code == 409
+
+
+def test_wide_error_bar_cannot_confirm_a_match():
+    row = status(rn(), 1.0, 0.2)  # exactly on the paper value, but 2s = 0.4 > tol 0.1
+    assert row.status == "unclear"
+    assert "wider than the tolerance" in row.note
