@@ -29,6 +29,7 @@
   --accent-line: rgba(103, 232, 249, 0.4);
   --lab-ok: #4cc38a;
   --lab-bad: #f27d8a;
+  --lab-warn: #e3b75a;
 
   /* paper sheet */
   --paper-bg: #ece7dc;
