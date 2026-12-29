@@ -182,7 +182,7 @@ p2s API:
     (high-precision references via mpmath; f must use mpmath functions)
   p2s.finish(verdict, explanation)
 
-INTERACTIVE 3D: ALSO write a file named exactly scene.json in the current directory so
+INTERACTIVE 3D (required): ALSO write a file named exactly scene.json in the current directory so
 the UI can render the result as a 3D scene the reader can rotate. Pick the most natural
 3D view of data this script computed: a trajectory or attractor in space, paths in
 (position, time), a cluster or lattice configuration in 3D, samples as a point cloud in a

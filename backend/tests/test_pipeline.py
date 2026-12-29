@@ -167,6 +167,21 @@ def test_typed_in_measurement_is_sent_back_then_not_covered(monkeypatch):
     assert "typed_in" in final.judgement.rows[0].flags
 
 
+def test_run_without_a_scene_is_asked_for_one(monkeypatch):
+    jobs = _setup(monkeypatch, "job3c")
+    no_scene = _SIMULATION_CODE.replace(
+        'with open("scene.json", "w") as fh:\n    json.dump(scene, fh)', "pass"
+    )
+    assert no_scene != _SIMULATION_CODE
+    provider = Scripted(generate=[f"```python\n{no_scene}\n```"])
+    monkeypatch.setattr(tasks, "get_provider", lambda: provider)
+
+    run(jobs, "job3c")
+    repairs = [u for t, u in provider.calls if t == "repair"]
+    assert repairs and "No scene.json was written" in repairs[0]
+    assert jobs["job3c"].execution.scene  # the mock's repair writes the scene
+
+
 def test_bad_spec_is_re_asked_once_then_frozen(monkeypatch):
     jobs = _setup(monkeypatch, "job4")
     bad = json.loads(_ANALYSIS_JSON)
