@@ -1,0 +1,64 @@
+{
+ "version": 2,
+ "measurements": [
+  {
+   "name": "mean_trace_increase_omega_10_vs_00",
+   "value": 1.0095376126164375,
+   "stderr": 0.006629904652028543,
+   "exact": false
+  },
+  {
+   "name": "mean_trace_increase_omega_11_vs_10",
+   "value": 1.0034004380723367,
+   "stderr": 0.007215147777556527,
+   "exact": false
+  },
+  {
+   "name": "tail_probability_trace_gt_15_increase_omega_10_vs_00",
+   "value": 0.05820899999999998,
+   "stderr": 0.0005178410309728266,
+   "exact": false
+  }
+ ],
+ "controls": [
+  {
+   "name": "central_trace_mean_matches_chi_square_df",
+   "measured": 9.990076319401801,
+   "known": 10.0,
+   "tol": 0.1,
+   "stderr": 0.004469812676201654
+  },
+  {
+   "name": "central_trace_tail_gt_15_matches_chi_square_tail",
+   "measured": 0.131671,
+   "known": 0.13206185628772055,
+   "tol": 0.006603092814386028,
+   "stderr": 0.0003381327368933686
+  }
+ ],
+ "decisions": [
+  {
+   "id": "U1",
+   "choice": "p=2, n=5, covariance I_2",
+   "reason": "These are the dimensions, degrees of freedom, and covariance requested in the simulation plan; they are small enough for high-precision Monte Carlo."
+  },
+  {
+   "id": "U2",
+   "choice": "trace of W and indicator(trace(W) > 15)",
+   "reason": "Both are nonconstant nondecreasing functions of the eigenvalues; the indicator probes strict stochastic tail monotonicity."
+  },
+  {
+   "id": "U3",
+   "choice": "Omega diagonals (0,0), (1,0), and (1,1)",
+   "reason": "This tests increasing each noncentrality eigenvalue by one while holding the other fixed as specified."
+  },
+  {
+   "id": "U4",
+   "choice": "1,000,000 draws per Omega, numpy default_rng seed 0, float64 arithmetic",
+   "reason": "This meets the requested minimum sample size while keeping runtime modest and fully reproducible."
+  }
+ ],
+ "deviations": [],
+ "verdict": "supported",
+ "explanation": "The Monte Carlo estimates show the expected unit increases in mean trace for both one-unit noncentrality eigenvalue increases, and the trace-tail probability increases by more than the specified threshold."
+}

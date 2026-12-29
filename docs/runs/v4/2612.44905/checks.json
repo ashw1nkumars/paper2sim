@@ -1,0 +1,104 @@
+{
+ "version": 2,
+ "measurements": [
+  {
+   "name": "minimum_dimension_considered",
+   "value": 2.0,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "minimum_radius_for_bound",
+   "value": 1.0,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "lower_bound_power_per_dimension",
+   "value": 0.3333333333333333,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "dimension_with_predicted_power",
+   "value": 6.0,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "predicted_power_dimension_six",
+   "value": -2.0,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "logarithmic_alpha_upper_bound",
+   "value": 0.1111111111111111,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "fitted_decay_exponent_d2",
+   "value": 0.10164989187835982,
+   "stderr": 0.011094874235401123,
+   "exact": false
+  },
+  {
+   "name": "normalized_ratio_growth_d2",
+   "value": 7.12859678085447,
+   "stderr": 0.25953213778981515,
+   "exact": false
+  },
+  {
+   "name": "log_improvement_ratio_d2_alpha_0_1",
+   "value": 6.573335489389083,
+   "stderr": 0.23931663753975446,
+   "exact": false
+  }
+ ],
+ "controls": [
+  {
+   "name": "p_equals_one_same_connectivity_code_decay_exponent",
+   "measured": -0.0,
+   "known": 0.0,
+   "tol": 1e-09,
+   "stderr": 0.0
+  }
+ ],
+ "decisions": [
+  {
+   "id": "U1",
+   "choice": "500 independent Leath-growth samples, each grown once to R=512",
+   "reason": "This keeps runtime modest while giving binomial standard errors small enough to distinguish the large exponent gap in d=2."
+  },
+  {
+   "id": "U2",
+   "choice": "R = {16, 32, 64, 128, 256, 512}",
+   "reason": "These are the radii specified in the simulation plan and span a factor of 32 on a log scale."
+  },
+  {
+   "id": "U3",
+   "choice": "L_infinity lattice distance",
+   "reason": "The event is reaching max(|x|, |y|) >= R, matching the requested L_infinity distance."
+  },
+  {
+   "id": "U4",
+   "choice": "No censoring before R: clusters are explored until death or first hit of L_infinity radius 512",
+   "reason": "For a one-arm event to radius R, paths outside R are irrelevant, so stopping on first hit avoids finite-box censoring."
+  },
+  {
+   "id": "U5",
+   "choice": "numpy.random.default_rng(0)",
+   "reason": "A fixed modern NumPy generator seed makes the Monte Carlo run reproducible."
+  }
+ ],
+ "deviations": [
+  {
+   "text": "The numerical experiment tests the d=2 critical square-lattice case over finite radii rather than proving the all-dimensions asymptotic theorem.",
+   "reason": "The frozen checks are explicitly two-dimensional finite-scale Monte Carlo quantities.",
+   "comparable": true
+  }
+ ],
+ "verdict": "supported",
+ "explanation": "The d=2 Monte Carlo estimates show a fitted one-arm exponent well below 2/3, and both normalized growth checks remain above their thresholds with two-standard-error margins."
+}

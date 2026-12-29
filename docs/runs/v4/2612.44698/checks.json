@@ -1,0 +1,105 @@
+{
+ "version": 2,
+ "measurements": [
+  {
+   "name": "recurrent_alpha_lower_endpoint",
+   "value": 0.0,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "recurrent_alpha_upper_endpoint",
+   "value": 1.0,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "transition_alpha",
+   "value": 1.0,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "general_weight_condition_alpha_upper_endpoint",
+   "value": 1.0,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "loglog_median_range_slope_alpha_0_5",
+   "value": 0.1029914622081807,
+   "stderr": 0.017606636999567795,
+   "exact": false
+  },
+  {
+   "name": "late_range_expansion_fraction_alpha_0_5",
+   "value": 0.5390625,
+   "stderr": 0.044059097483322575,
+   "exact": false
+  },
+  {
+   "name": "loglog_median_range_slope_alpha_0_75",
+   "value": 1.0115298256245963e-16,
+   "stderr": 0.02928888604051416,
+   "exact": false
+  },
+  {
+   "name": "late_range_expansion_fraction_alpha_0_75",
+   "value": 0.1328125,
+   "stderr": 0.029996528424624355,
+   "exact": false
+  }
+ ],
+ "controls": [
+  {
+   "name": "superlinear_alpha_2_late_loglog_median_range_slope_should_be_near_zero",
+   "measured": 1.126602033156881e-16,
+   "known": 0.0,
+   "tol": 0.1,
+   "stderr": 2.4807437343935654e-32
+  },
+  {
+   "name": "simple_random_walk_alpha_0_late_loglog_median_range_slope_should_be_one_half",
+   "measured": 0.5090478819025784,
+   "known": 0.5,
+   "tol": 0.05,
+   "stderr": 0.01822393157550987
+  }
+ ],
+ "decisions": [
+  {
+   "id": "U1",
+   "choice": "alpha values 0.5 and 0.75",
+   "reason": "They sample a moderate and a near-critical sublinear exponent in 0 <= alpha < 1."
+  },
+  {
+   "id": "U2",
+   "choice": "T = 2^15 with observations at 2^8,...,2^15",
+   "reason": "The requested 2^22 horizon is too costly for a step-by-step Monte Carlo run in the sandbox; the same late-time estimator is used on a shorter reproducible finite-time proxy."
+  },
+  {
+   "id": "U3",
+   "choice": "128 independent trajectories per alpha",
+   "reason": "This keeps runtime below the sandbox limit while retaining direct Monte Carlo error bars for the slope and expansion estimates."
+  },
+  {
+   "id": "U4",
+   "choice": "Initial local time 1 at every site, with the starting visit counted at the origin",
+   "reason": "This is a bounded positive initial local-time configuration and matches the transition rule w(k)=k^alpha with local time equal to initial mass plus visits."
+  },
+  {
+   "id": "U5",
+   "choice": "Starting point 0",
+   "reason": "The theorem is translation invariant on Z and the claim specifies starting at the origin."
+  }
+ ],
+ "deviations": [
+  {
+   "text": "Used 128 trajectories and T=2^15 instead of 2000 trajectories and T=2^22.",
+   "reason": "The full requested workload would require billions of reinforced nearest-neighbor updates; this script records the same estimators on a shorter run that completes within the execution limit.",
+   "comparable": true
+  }
+ ],
+ "verdict": "inconclusive",
+ "explanation": "The finite-time proxy gives mixed evidence for continuing range growth; longer runs would be needed to decide the asymptotic theorem empirically."
+}
