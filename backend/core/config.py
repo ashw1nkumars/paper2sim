@@ -18,15 +18,20 @@ class Settings(BaseSettings):
     # else the deterministic mock. Force one with "anthropic" | "groq" | "mock".
     llm_provider: str = "auto"
     anthropic_api_key: str = ""
-    anthropic_model: str = "claude-sonnet-5"
+    anthropic_model: str = "claude-opus-5-5"
+    anthropic_effort: str = "high"  # low | medium | high | xhigh | max; empty to omit
     groq_api_key: str = ""
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
     cerebras_api_key: str = ""
     cerebras_model: str = "gpt-oss-120b"
     google_ai_studio_api_key: str = ""
     google_model: str = "gemini-3.6-flash"
     openrouter_api_key: str = ""
     openrouter_model: str = "deepseek/deepseek-chat"
+    openai_api_key: str = ""
+    openai_model: str = "gpt-6.3-astra"
+    # Projects with EU data residency need https://eu.api.openai.com/v1.
+    openai_base_url: str = "https://api.openai.com/v1"
     llm_max_tokens: int = 8000
     max_repair_attempts: int = 3
 
