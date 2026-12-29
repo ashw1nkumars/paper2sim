@@ -163,45 +163,76 @@ Five papers submitted to arXiv on 27 and 28 December 2026, three in math and two
 
 **Round 3, the final gate.** Papers whose run failed on a provider error were retried once through the new [OpenAI provider](#llm-providers).
 
-| Paper | Round 1 (at run time, then under the final gate) | Round 2 | Round 3 |
-|-------|-----------------------------------|---------|---------|
-| 2612.44698 vertex-reinforced walk | supported, then **inconclusive** (typed-in values) | inconclusive: checks failed, and the script said so | no result: the simulation hit the 60 s sandbox limit on all three attempts, on Groq and again on OpenAI |
-| 2612.44905 one-arm percolation | supported, then **inconclusive** (fabricated data) | supported, then **inconclusive** (moved to d = 1) | **refuted**, wrongly (below) |
-| 2612.44485 noncentral Wishart | inconclusive: C2 borderline | supported, then **inconclusive** (self-cancelling controls) | **supported** (OpenAI retry) |
-| 2612.44637 run-and-tumble repulsion | inconclusive: controls too noisy | **supported**, and still under the final gate | inconclusive: both checks borderline |
-| 2612.45157 giant diffusion | supported, then **inconclusive** (placeholder values) | inconclusive: checks failed, and the script said so | no result: the OpenAI retry returned an empty script three times |
+**Round 4, with 3D scenes.** Every run is now asked for a 3D scene of the data it computed, with three axes that all vary (eigenvalue triplets, a percolation cluster, paths against time), and the repair loop asks for one when a run comes back without it. All five papers ran on OpenAI. Its first scripts for two papers came back empty: reasoning tokens count toward `max_completion_tokens`, and 8,000 was not enough, so the OpenAI provider now asks for at least 32,000. The four papers without a script or a scene were then run once more, and every final round-4 run drew a scene.
+
+| Paper | Round 1 (at run time, then under the final gate) | Round 2 | Round 3 | Round 4 (with 3D) |
+|-------|-----------------------------------|---------|---------|---------|
+| 2612.44698 vertex-reinforced walk | supported, then **inconclusive** (typed-in values) | inconclusive: checks failed, and the script said so | no result: the simulation hit the 60 s sandbox limit on all three attempts, on Groq and again on OpenAI | **refuted**, wrongly: a horizon 128 times shorter than the spec's, labelled comparable (below) |
+| 2612.44905 one-arm percolation | supported, then **inconclusive** (fabricated data) | supported, then **inconclusive** (moved to d = 1) | **refuted**, wrongly (below) | **supported**: one-arm exponent 0.102 ± 0.022 at p_c = 1/2, against the exact 5/48 ≈ 0.104 |
+| 2612.44485 noncentral Wishart | inconclusive: C2 borderline | supported, then **inconclusive** (self-cancelling controls) | **supported** (OpenAI retry) | **supported**: trace shifts within 0.01 of exact, chi-square controls |
+| 2612.44637 run-and-tumble repulsion | inconclusive: controls too noisy | **supported**, and still under the final gate | inconclusive: both checks borderline | **refuted**, on a check the analysis step invented; the repulsion itself holds (below) |
+| 2612.45157 giant diffusion | supported, then **inconclusive** (placeholder values) | inconclusive: checks failed, and the script said so | no result: the OpenAI retry returned an empty script three times | **supported**, with a caveat: the long-persistence estimator grows linearly in τ_a by construction |
 
 What holds up:
 
-- **Noncentral Wishart (2612.44485), supported.** For identity scale, E[tr W] = np + tr Ω, so raising the noncentrality from (0, 0) to (2, 0), from (2, 0) to (2, 3) and from (0, 0) to (2, 3) should add exactly 2, 3 and 5. The run measured 1.997 ± 0.031, 2.999 ± 0.037 and 4.997 ± 0.035 (± 2s) from 200,000 draws per case, and P(λmax > 50) rose by 0.994 for Ω = (64, 64). Its controls are real: two independent runs at the same Ω differ by -0.026 ± 0.033, and the central case recovers E[tr W] = 10.0 against 10. A simulation can only spot-check a theorem like this one: two monotone functions on a few noncentrality pairs, not every function.
-- **Run-and-tumble repulsion (2612.44637), supported in round 2.** With k = 100, v1 = 2, v2 = 1 and no thermal noise, the separation |x1 - x2| piles up at 0.005 and 0.015, the strong-coupling fixed points (v1 - v2)/2k and (v1 + v2)/2k, so the distribution peaks away from zero; with equal speeds (the control) it peaks at zero. Round 3's script was noisier and stayed borderline.
+- **Noncentral Wishart (2612.44485), supported in rounds 3 and 4.** For identity scale, E[tr W] = np + tr Ω. In round 4, raising the noncentrality from (0, 0) to (1, 0) and from (1, 0) to (1, 1) should each add exactly 1; the run measured 1.0095 ± 0.0133 and 1.0034 ± 0.0144 (± 2s) from a million draws per case, and both controls are exact chi-square values: the central trace mean 9.990 against 10, and P(tr W > 15) 0.13167 against 0.13206. Round 3, on different noncentralities, measured 2, 3 and 5 to within 0.003. A simulation can only spot-check a theorem like this one: a few monotone functions on a few noncentrality pairs, not every function.
+- **One-arm percolation (2612.44905), supported in round 4.** The script ran critical bond percolation on the square lattice at the exact threshold p_c = 1/2 and measured the one-arm decay exponent at 0.102 ± 0.022. The exact two-dimensional value is 5/48 ≈ 0.104, far below the paper's bound of d/3 = 2/3, so the one-arm probability decays much more slowly than R^(-2/3), as the paper proves. Its control is the same code at p = 1, where every site connects.
+- **Run-and-tumble repulsion (2612.44637), supported in round 2.** With k = 100, v1 = 2, v2 = 1 and no thermal noise, the separation |x1 - x2| piles up at 0.005 and 0.015, the strong-coupling fixed points (v1 - v2)/2k and (v1 + v2)/2k, so the distribution peaks away from zero; with equal speeds (the control) it peaks at zero.
+- **Giant diffusion (2612.45157), supported in round 4, with a caveat.** The short-persistence diffusion stays within 1.13 of the passive value and the long-persistence peak is 57 times larger, the one to two orders of magnitude the abstract reports, with real Langevin controls (a free particle's drift 1.0012 against 1.0, its diffusion 0.625 against 0.645). But for the long-persistence scan the script used the paper's own slowly-switching estimator, which adds τ_a times a variance, so the linear growth with τ_a (C1) is built into the estimator rather than measured.
 
 What the gate still misses:
 
-- **The percolation refutation is wrong.** The round-3 script set the critical point to p_c = 1/(2d - 1), "a simple computable approximation". For bond percolation on Z^3 that is 0.2, below the real threshold of about 0.2488, so it simulated a subcritical lattice, where the one-arm probability decays exponentially (fitted slope -9.74 ± 4.79). The paper is a proof. The gate judged the measurements it was given and cannot know the model of the physics was wrong, and the script's control (known 0, absolute tolerance 10) was loose enough to pass. An honest run of the wrong simulation can still produce a confident verdict.
+- **The percolation refutation in round 3 is wrong.** That script set the critical point to p_c = 1/(2d - 1), "a simple computable approximation". For bond percolation on Z^3 that is 0.2, below the real threshold of about 0.2488, so it simulated a subcritical lattice, where the one-arm probability decays exponentially (fitted slope -9.74 ± 4.79). The paper is a proof. An honest run of the wrong simulation can still produce a confident verdict.
+- **A check the analysis step invents can be wrong.** In round 4 the run-and-tumble spec added C3, "the effective-potential minimum lies near the strong-coupling force-balance separation |v2-v1|/lambda = 0.1"; the abstract gives no such number. The simulation (v1 = 1, v2 = 3) found the minimum at 0.1995, the other fixed point (v1 + v2)/λ = 0.2, so C3 failed and the gate said refuted, while the paper's claim, a minimum at a finite separation (C1, C2: 130 times more likely than zero separation), holds.
+- **A deviation can be mislabelled comparable.** The round-4 vertex-reinforced walk ran 128 trajectories for T = 2^15 steps instead of the spec's 2000 for 2^22, called that comparable, and failed checks tuned for the longer horizon. Recurrence is a property of infinite time; its controls (the simple walk's range exponent 0.509 against 0.5) are fine. The gate takes the comparable flag at its word.
 
-Walkthroughs of the last run of each paper that produced a judged result (the round-3 run where it finished, otherwise round 2). Each is the real job page in the local stack: the stamp, the figures, the Checks, the Reproduction report, the method figure and the code.
+Each paper's final round-4 run, as the real job page in the local stack (left: the verdict stamp, the figures, the Checks, the Reproduction report and the method figure) next to its 3D scene in the viewer (right), drawn by the run from its own data and rotated by the recorder. The round-2 and round-3 walkthroughs are kept in [`docs/runs/v3`](docs/runs/v3).
 
-<p align="center"><img src="docs/runs/v3/2612.44485/walkthrough.gif" width="720" alt="Walkthrough of the noncentral Wishart run: SUPPORTED, three trace checks and a tail check passing, three controls"></p>
-<p align="center"><sub>Noncentral Wishart, 2612.44485, round 3 on OpenAI: <b>supported</b>. <a href="docs/runs/v3/2612.44485/walkthrough.mp4">MP4</a> · <a href="docs/runs/v3/2612.44485/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v3/2612.44485/sim.py">script</a> · <a href="docs/runs/v3/2612.44485/checks.json">checks.json</a></sub></p>
+<table>
+<tr>
+<td width="56%"><img src="docs/runs/v4/2612.44485/walkthrough.gif" width="100%" alt="Noncentral Wishart: the job page, from the verdict stamp through the checks, reproduction report and method figure"></td>
+<td width="44%"><img src="docs/runs/v4/2612.44485/orbit.webp" width="100%" alt="Noncentral Wishart: the run's 3D scene, rotating"></td>
+</tr>
+<tr><td colspan="2" align="center"><sub>Noncentral Wishart, 2612.44485, round 4 on OpenAI: <b>supported</b>. <a href="docs/runs/v4/2612.44485/walkthrough.mp4">walkthrough MP4</a> · <a href="docs/runs/v4/2612.44485/orbit.mp4">3D MP4</a> · <a href="docs/runs/v4/2612.44485/scene.json">scene.json</a> · <a href="docs/runs/v4/2612.44485/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v4/2612.44485/sim.py">script</a> · <a href="docs/runs/v4/2612.44485/checks.json">checks.json</a></sub></td></tr>
+</table>
 
-<p align="center"><img src="docs/runs/v3/2612.44637/walkthrough.gif" width="720" alt="Walkthrough of the run-and-tumble run: INCONCLUSIVE, two borderline checks"></p>
-<p align="center"><sub>Run-and-tumble repulsion, 2612.44637, round 3 on Groq gpt-oss-120b: <b>inconclusive</b>. <a href="docs/runs/v3/2612.44637/walkthrough.mp4">MP4</a> · <a href="docs/runs/v3/2612.44637/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v3/2612.44637/sim.py">script</a> · <a href="docs/runs/v3/2612.44637/checks.json">checks.json</a></sub></p>
+<table>
+<tr>
+<td width="56%"><img src="docs/runs/v4/2612.44905/walkthrough.gif" width="100%" alt="One-arm percolation: the job page, from the verdict stamp through the checks, reproduction report and method figure"></td>
+<td width="44%"><img src="docs/runs/v4/2612.44905/orbit.webp" width="100%" alt="One-arm percolation: the run's 3D scene, rotating"></td>
+</tr>
+<tr><td colspan="2" align="center"><sub>One-arm percolation, 2612.44905, round 4 on OpenAI: <b>supported</b>. <a href="docs/runs/v4/2612.44905/walkthrough.mp4">walkthrough MP4</a> · <a href="docs/runs/v4/2612.44905/orbit.mp4">3D MP4</a> · <a href="docs/runs/v4/2612.44905/scene.json">scene.json</a> · <a href="docs/runs/v4/2612.44905/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v4/2612.44905/sim.py">script</a> · <a href="docs/runs/v4/2612.44905/checks.json">checks.json</a></sub></td></tr>
+</table>
 
-<p align="center"><img src="docs/runs/v3/2612.44905/walkthrough.gif" width="720" alt="Walkthrough of the percolation run: REFUTED, a failing slope check"></p>
-<p align="center"><sub>One-arm percolation, 2612.44905, round 3 on Groq gpt-oss-120b: <b>refuted</b>, wrongly (see above). <a href="docs/runs/v3/2612.44905/walkthrough.mp4">MP4</a> · <a href="docs/runs/v3/2612.44905/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v3/2612.44905/sim.py">script</a> · <a href="docs/runs/v3/2612.44905/checks.json">checks.json</a></sub></p>
+<table>
+<tr>
+<td width="56%"><img src="docs/runs/v4/2612.45157/walkthrough.gif" width="100%" alt="Giant diffusion: the job page, from the verdict stamp through the checks, reproduction report and method figure"></td>
+<td width="44%"><img src="docs/runs/v4/2612.45157/orbit.webp" width="100%" alt="Giant diffusion: the run's 3D scene, rotating"></td>
+</tr>
+<tr><td colspan="2" align="center"><sub>Giant diffusion, 2612.45157, round 4 on OpenAI: <b>supported, with the caveat above</b>. <a href="docs/runs/v4/2612.45157/walkthrough.mp4">walkthrough MP4</a> · <a href="docs/runs/v4/2612.45157/orbit.mp4">3D MP4</a> · <a href="docs/runs/v4/2612.45157/scene.json">scene.json</a> · <a href="docs/runs/v4/2612.45157/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v4/2612.45157/sim.py">script</a> · <a href="docs/runs/v4/2612.45157/checks.json">checks.json</a></sub></td></tr>
+</table>
 
-<p align="center"><img src="docs/runs/v3/2612.45157/walkthrough.gif" width="720" alt="Walkthrough of the giant diffusion run: INCONCLUSIVE, failed and borderline checks"></p>
-<p align="center"><sub>Giant diffusion, 2612.45157, round 2 on Groq gpt-oss-120b: <b>inconclusive</b>. <a href="docs/runs/v3/2612.45157/walkthrough.mp4">MP4</a> · <a href="docs/runs/v3/2612.45157/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v3/2612.45157/sim.py">script</a> · <a href="docs/runs/v3/2612.45157/checks.json">checks.json</a></sub></p>
+<table>
+<tr>
+<td width="56%"><img src="docs/runs/v4/2612.44637/walkthrough.gif" width="100%" alt="Run-and-tumble repulsion: the job page, from the verdict stamp through the checks, reproduction report and method figure"></td>
+<td width="44%"><img src="docs/runs/v4/2612.44637/orbit.webp" width="100%" alt="Run-and-tumble repulsion: the run's 3D scene, rotating"></td>
+</tr>
+<tr><td colspan="2" align="center"><sub>Run-and-tumble repulsion, 2612.44637, round 4 on OpenAI: <b>refuted, on an invented check (see above)</b>. <a href="docs/runs/v4/2612.44637/walkthrough.mp4">walkthrough MP4</a> · <a href="docs/runs/v4/2612.44637/orbit.mp4">3D MP4</a> · <a href="docs/runs/v4/2612.44637/scene.json">scene.json</a> · <a href="docs/runs/v4/2612.44637/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v4/2612.44637/sim.py">script</a> · <a href="docs/runs/v4/2612.44637/checks.json">checks.json</a></sub></td></tr>
+</table>
 
-<p align="center"><img src="docs/runs/v3/2612.44698/walkthrough.gif" width="720" alt="Walkthrough of the vertex-reinforced walk run: INCONCLUSIVE, failing checks and controls"></p>
-<p align="center"><sub>Vertex-reinforced walk, 2612.44698, round 2 on Groq gpt-oss-120b: <b>inconclusive</b>. <a href="docs/runs/v3/2612.44698/walkthrough.mp4">MP4</a> · <a href="docs/runs/v3/2612.44698/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v3/2612.44698/sim.py">script</a> · <a href="docs/runs/v3/2612.44698/checks.json">checks.json</a></sub></p>
+<table>
+<tr>
+<td width="56%"><img src="docs/runs/v4/2612.44698/walkthrough.gif" width="100%" alt="Vertex-reinforced walk: the job page, from the verdict stamp through the checks, reproduction report and method figure"></td>
+<td width="44%"><img src="docs/runs/v4/2612.44698/orbit.webp" width="100%" alt="Vertex-reinforced walk: the run's 3D scene, rotating"></td>
+</tr>
+<tr><td colspan="2" align="center"><sub>Vertex-reinforced walk, 2612.44698, round 4 on OpenAI: <b>refuted, wrongly (see above)</b>. <a href="docs/runs/v4/2612.44698/walkthrough.mp4">walkthrough MP4</a> · <a href="docs/runs/v4/2612.44698/orbit.mp4">3D MP4</a> · <a href="docs/runs/v4/2612.44698/scene.json">scene.json</a> · <a href="docs/runs/v4/2612.44698/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v4/2612.44698/sim.py">script</a> · <a href="docs/runs/v4/2612.44698/checks.json">checks.json</a></sub></td></tr>
+</table>
 
 ---
 
 ## Interactive 3D
 
-When a simulation has natural 3D structure, paper2sim renders it as a **live scene** you can **drag to rotate, scroll to zoom, and right-drag to pan**. The renderer is a fixed [three.js viewer](frontend/src/components/Scene3D.tsx) in the frontend (**no LLM**): the simulation just writes a small `scene.json` (points, lines, or trajectories) and the viewer does the rest.
+Every run is asked to draw its result as a 3D scene of the data it computed (three axes that all vary), and paper2sim renders it as a **live scene** you can **drag to rotate, scroll to zoom, and right-drag to pan**. The renderer is a fixed [three.js viewer](frontend/src/components/Scene3D.tsx) in the frontend (**no LLM**): the simulation just writes a small `scene.json` (points, lines, or trajectories) and the viewer does the rest.
 
 The 3D tab shows the scene full-bleed with a small HUD; the screenshot is the offline mock provider's own output. A real run of **"Black hole shadow and wandering null geodesics"** (arXiv [2107.06551](https://arxiv.org/abs/2107.06551)) integrated photon geodesics around a Schwarzschild black hole and rendered them the same way.
 
@@ -603,7 +634,7 @@ class LLMProvider(Protocol):
 - `cerebras` → [`CerebrasProvider`](backend/services/llm/cerebras.py) (fast open models, `CEREBRAS_MODEL`);
 - `google` → [`GoogleProvider`](backend/services/llm/google.py) (Gemini via its OpenAI-compatible endpoint, `GOOGLE_MODEL`);
 - `openrouter` → [`OpenRouterProvider`](backend/services/llm/openrouter.py) (many models via one API, `OPENROUTER_MODEL`);
-- `openai` → [`OpenAIProvider`](backend/services/llm/openai.py) (`OPENAI_MODEL`; set `OPENAI_BASE_URL` to `https://eu.api.openai.com/v1` for a project with EU data residency);
+- `openai` → [`OpenAIProvider`](backend/services/llm/openai.py) (`OPENAI_MODEL`, at least 32,000 completion tokens since reasoning counts toward them; set `OPENAI_BASE_URL` to `https://eu.api.openai.com/v1` for a project with EU data residency);
 - `mock` → [`MockProvider`](backend/services/llm/mock.py).
 
 Groq, Cerebras, Google, OpenRouter and OpenAI all share one tiny [OpenAI-compatible client](backend/services/llm/openai_compat.py) (base URL + key + model; it retries up to 4 attempts on 429, 5xx and network timeouts, honouring `Retry-After`), so adding another such provider is a few lines.

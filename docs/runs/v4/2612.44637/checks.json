@@ -1,0 +1,80 @@
+{
+ "version": 2,
+ "measurements": [
+  {
+   "name": "number_of_particles",
+   "value": 2.0,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "spatial_dimension",
+   "value": 1.0,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "number_of_limiting_regimes",
+   "value": 3.0,
+   "stderr": null,
+   "exact": true
+  },
+  {
+   "name": "effective_potential_min_separation",
+   "value": 0.1995,
+   "stderr": 0.0002886751345948129,
+   "exact": false
+  },
+  {
+   "name": "density_ratio_mode_to_zero",
+   "value": 129.53355640661366,
+   "stderr": 3.4437351989652436,
+   "exact": false
+  },
+  {
+   "name": "mean_absolute_separation",
+   "value": 0.14140213932028142,
+   "stderr": 0.000300003382409897,
+   "exact": false
+  }
+ ],
+ "controls": [
+  {
+   "name": "equal_speed_control_effective_potential_min_separation",
+   "measured": 0.0005,
+   "known": 0.0,
+   "tol": 0.04,
+   "stderr": 0.0002886751345948129
+  }
+ ],
+ "decisions": [
+  {
+   "id": "U1",
+   "choice": "v1=1 and v2=3",
+   "reason": "The prompt's frozen simulation plan specifies unequal speeds v1=1 and v2=3."
+  },
+  {
+   "id": "U2",
+   "choice": "gamma1=gamma2=1",
+   "reason": "The prompt's frozen simulation plan specifies equal symmetric tumble rates of 1."
+  },
+  {
+   "id": "U3",
+   "choice": "lambda=20 with mobility set to 1",
+   "reason": "The prompt asks for the strong-coupling case with harmonic relaxation rate lambda=20."
+  },
+  {
+   "id": "U4",
+   "choice": "10 independent event-driven runs, total_time=2500.0, burn_time=200.0, sample_dt=0.025",
+   "reason": "These fixed values give many post-burn-in samples while keeping the run short; the event-driven update avoids time-step integration bias."
+  },
+  {
+   "id": "U5",
+   "choice": "fixed histogram on r in [0,0.25] with 250 bins, Gaussian smoothing sigma=1.5 bins",
+   "reason": "A fixed histogram directly estimates P(r), and mild predeclared smoothing stabilizes the inferred effective potential minimum."
+  }
+ ],
+ "deviations": [],
+ "verdict": "refuted",
+ "explanation": "The measured mode, density ratio, or equal-speed control did not robustly satisfy all predeclared support criteria."
+}
