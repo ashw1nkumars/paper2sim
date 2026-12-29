@@ -4,9 +4,9 @@
 
 ### Give it a math, CS, or physics paper. It writes a simulation to test the paper's claim - and runs it.
 
-<p align="center"><img src="docs/identity/v3/reel.svg" alt="paper2sim identity reel" width="100%"></p>
+<p align="center"><img src="docs/identity/v3.1/reel.svg" alt="paper2sim identity reel" width="100%"></p>
 
-<sub>Identity reel, also as [MP4](docs/identity/v3/reel.mp4). Earlier cuts are kept in [docs/identity](docs/identity).</sub>
+<sub>Identity reel, also as [MP4](docs/identity/v3.1/reel.mp4). Earlier cuts are kept in [docs/identity](docs/identity).</sub>
 
 [![CI](https://github.com/ashw1nkumars/paper2sim/actions/workflows/ci.yml/badge.svg)](https://github.com/ashw1nkumars/paper2sim/actions/workflows/ci.yml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)

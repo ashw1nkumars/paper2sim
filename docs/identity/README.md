@@ -1,8 +1,15 @@
 # Identity reel
 
-## v3 (current)
+## v3.1 (current)
 
-`v3/reel.svg` is the current motion identity of paper2sim: 11 scenes in 29.6 seconds, looping. It
+`v3.1/` is v3 with one correction: the spec sheet now says "6 hosted, plus an offline mock". paper2sim
+gained an OpenAI provider on 2026-12-29 (anthropic, groq, cerebras, google, openrouter, openai, plus the
+mock; `backend/services/llm/base.py`). Every other scene, number and timing is the same as v3, which is
+kept unchanged below.
+
+## v3
+
+`v3/reel.svg` was the motion identity of paper2sim until v3.1: 11 scenes in 29.6 seconds, looping. It
 follows the move to a judged verdict: the script only claims, and the backend's gate decides. Like
 v2 it is drawn in code (SVG and CSS, no video, no script), so GitHub plays it inline. `v3/reel.mp4`
 is the same reel at 2560x1440 and 30 fps for sharing, and `v3/poster.png` is its closing frame. With
