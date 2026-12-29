@@ -19,11 +19,11 @@
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![Open Source](https://img.shields.io/badge/Open%20Source-%E2%9D%A4-2f4fd0.svg)](#contributing)
 
-<em>Paste an abstract, drop a PDF, or point it at an arXiv id. paper2sim extracts the central testable claim, generates a self-contained Python experiment, runs it in a sandbox, and shows you the plots, the animation, and a verdict.</em>
+<em>Paste an abstract, drop a PDF, or point it at an arXiv id. paper2sim extracts the central testable claim, freezes a spec of numeric checks before any code exists, generates a self-contained Python experiment, and runs it in a sandbox. Plain code judges the verdict from the measurements, never the script itself, and it comes with the plots, the animation, a reproduction report and a method figure.</em>
 
-<img src="docs/img/v2/result-supported-desktop.png" alt="paper2sim: a paper sheet with the extracted claim and a SUPPORTED stamp on the left, the pipeline and figures on the right" width="880" />
+<img src="docs/img/v2/checks-desktop.png" alt="paper2sim: the paper sheet with the extracted claim on the left; on the right the Checks tab with the judged SUPPORTED verdict, two passing checks, a passing control and the frozen spec hash" width="880" />
 
-<sub>The first set of screenshots is kept in [docs/img](docs/img); the ones shown here are in [docs/img/v2](docs/img/v2).</sub>
+<sub>The Checks tab of the offline mock run. The first set of screenshots is kept in [docs/img](docs/img); the ones shown here are in [docs/img/v2](docs/img/v2).</sub>
 
 </div>
 
@@ -90,9 +90,9 @@ Here is an animation the pipeline generated and ran, entirely on its own - a Mon
 
 ## Real runs across math, CS, and physics
 
-Three real runs, one per domain, driven live through the web app using **free** LLM providers ([Google Gemini 3.6 Flash](backend/services/llm/google.py) and [OpenRouter / DeepSeek](backend/services/llm/openrouter.py)). Each paper's central claim was extracted from its arXiv abstract, turned into a Python simulation, executed in the sandbox, and rendered with a verdict.
+Three real runs, one per domain, driven live through the web app using **free** LLM providers ([Google Gemini 3.6 Flash](backend/services/llm/google.py) and [OpenRouter / DeepSeek](backend/services/llm/openrouter.py)). Each paper's central claim was extracted from its arXiv abstract, turned into a Python simulation, executed in the sandbox, and rendered with a verdict. These runs predate the [verdict gate](#how-a-verdict-is-judged), so each verdict is what the script reported about itself; the same papers re-run under the judged verdict are [below](#re-run-with-the-judged-verdict-2026-12-28).
 
-| Domain | Paper | Provider · model | Verdict |
+| Domain | Paper | Provider · model | Verdict (self-reported) |
 |--------|-------|------------------|---------|
 | ⚛️ Physics | [Dynamics and non-integrability of the double spring pendulum](https://arxiv.org/abs/2406.02200) (`nlin.CD`) | Google · gemini-3.6-flash | inconclusive |
 | ∑ Math | [The semicircle law for matrices with ergodic entries](https://arxiv.org/abs/1904.00397) (`math.PR`) | Google · gemini-3.6-flash | **supported** |
