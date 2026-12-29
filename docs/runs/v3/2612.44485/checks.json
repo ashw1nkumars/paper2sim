@@ -1,0 +1,82 @@
+{
+ "version": 2,
+ "measurements": [
+  {
+   "name": "mean_trace_diff_omega_2_0_vs_0_0",
+   "value": 1.9971384824588672,
+   "stderr": 0.015488014908415374,
+   "exact": false
+  },
+  {
+   "name": "mean_trace_diff_omega_2_3_vs_2_0",
+   "value": 2.99942773403302,
+   "stderr": 0.018425468606335604,
+   "exact": false
+  },
+  {
+   "name": "mean_trace_diff_omega_2_3_vs_0_0",
+   "value": 4.996566216491887,
+   "stderr": 0.017324459625838808,
+   "exact": false
+  },
+  {
+   "name": "tail_prob_lmax_gt_50_diff_omega_64_64_vs_0_0",
+   "value": 0.99405,
+   "stderr": 0.00017203979651477167,
+   "exact": false
+  }
+ ],
+ "controls": [
+  {
+   "name": "control_same_omega_2_0_mean_trace_diff",
+   "measured": -0.026309837069963038,
+   "known": 0.0,
+   "tol": 0.08,
+   "stderr": 0.016739434400463177
+  },
+  {
+   "name": "control_same_omega_2_0_tail_prob_diff_lmax_gt_50",
+   "measured": 0.0,
+   "known": 0.0,
+   "tol": 0.01,
+   "stderr": 4.999981250089843e-06
+  },
+  {
+   "name": "control_central_wishart_trace_mean",
+   "measured": 9.996550021493425,
+   "known": 10.0,
+   "tol": 0.2,
+   "stderr": 0.010012931982380508
+  }
+ ],
+ "decisions": [
+  {
+   "id": "U1",
+   "choice": "Use p=2, n=5, scale I_2.",
+   "reason": "These are the dimensions, degrees of freedom, and scale specified in the simulation plan and make direct two-eigenvalue checks inexpensive."
+  },
+  {
+   "id": "U2",
+   "choice": "Use trace(lambda)=lambda_1+lambda_2 and the indicator 1{lambda_max>50}.",
+   "reason": "Both are nonconstant coordinatewise nondecreasing functions of the ordered Wishart eigenvalues."
+  },
+  {
+   "id": "U3",
+   "choice": "Use Omega eigenvalue pairs (0,0), (2,0), (2,3), and (64,64).",
+   "reason": "These are the frozen noncentrality cases requested for small mean shifts and a large-tail-power comparison."
+  },
+  {
+   "id": "U4",
+   "choice": "Use N=200000 Monte Carlo draws per condition and numpy.random.default_rng(0).",
+   "reason": "This follows the simulation plan while keeping the run reproducible and fast."
+  },
+  {
+   "id": "U5",
+   "choice": "Use the rejection event lambda_max > 50.",
+   "reason": "This is the frozen monotone eigenvalue rejection region for the tail-probability power check."
+  }
+ ],
+ "deviations": [],
+ "verdict": "supported",
+ "explanation": "The simulated trace increases match the noncentrality increases, and the monotone lambda_max tail event becomes much more likely under Omega=(64,64). Controls were near their known values."
+}

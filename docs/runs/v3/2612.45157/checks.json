@@ -1,0 +1,74 @@
+{
+ "version": 2,
+ "measurements": [
+  {
+   "name": "diffusion_ratio",
+   "value": 29.221946373352385,
+   "stderr": 9.785760277521655,
+   "exact": false
+  },
+  {
+   "name": "max_diffusion_increase_factor",
+   "value": 29.221946373352385,
+   "stderr": 9.785760277521655,
+   "exact": false
+  },
+  {
+   "name": "relative_deviation_linear_scaling",
+   "value": 0.31139466735611154,
+   "stderr": 0.03400347220261795,
+   "exact": false
+  },
+  {
+   "name": "perp_active_fraction",
+   "value": 1.3331692975068299,
+   "stderr": 0.10020273020054915,
+   "exact": false
+  },
+  {
+   "name": "simulation_theory_error",
+   "value": 2.1140701452337116,
+   "stderr": null,
+   "exact": false
+  }
+ ],
+ "controls": [
+  {
+   "name": "passive_diffusion",
+   "measured": 0.0016786894561353675,
+   "known": 0.01,
+   "tol": 0.001,
+   "stderr": null
+  }
+ ],
+ "decisions": [
+  {
+   "id": "U1",
+   "choice": "6.28319",
+   "reason": "Critical tilt where potential barrier vanishes for V0=1, L=1"
+  },
+  {
+   "id": "U2",
+   "choice": "0.01000",
+   "reason": "Weak thermal noise chosen as D_th=0.01"
+  },
+  {
+   "id": "U3",
+   "choice": "1.00000",
+   "reason": "Active speed set to unity for convenience"
+  },
+  {
+   "id": "U4",
+   "choice": "0.000200",
+   "reason": "Time step small enough to resolve fastest \u03c4_a"
+  },
+  {
+   "id": "U5",
+   "choice": "400",
+   "reason": "Number of trajectories ensures statistical convergence"
+  }
+ ],
+ "deviations": [],
+ "verdict": "inconclusive",
+ "explanation": "At least one check did not meet the strict thresholds."
+}
