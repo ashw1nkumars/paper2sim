@@ -1,4 +1,4 @@
-"""Shared client for OpenAI-compatible chat-completions APIs (Groq, Cerebras, ...).
+"""Shared client for OpenAI-compatible chat-completions APIs (Groq, Cerebras, OpenAI, ...).
 
 Keeps provider files tiny: they just supply a base URL, key, and model. Backs off
 and retries on 429, 5xx and network timeouts, and surfaces the response body in
@@ -23,11 +23,12 @@ def chat_complete(
     user: str,
     max_tokens: int,
     timeout: float = 120.0,
+    token_param: str = "max_tokens",
 ) -> str:
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     payload = {
         "model": model,
-        "max_tokens": max_tokens,
+        token_param: max_tokens,
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
