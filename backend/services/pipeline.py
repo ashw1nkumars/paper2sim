@@ -116,7 +116,8 @@ def run_pipeline(self, job_id: str) -> str:  # noqa: ARG001 (self required by bi
             job.code = code
             job.execution = execution
             store.save_job(job)
-            owed = gate.preflight(analysis, execution.checks) if execution.returncode == 0 else []
+            ran = execution.returncode == 0
+            owed = gate.preflight(analysis, execution.checks, code) if ran else []
             if execution.returncode == 0 and execution.artifacts and not owed:
                 break
             if attempt < _settings.max_repair_attempts:
@@ -162,7 +163,7 @@ def run_pipeline(self, job_id: str) -> str:  # noqa: ARG001 (self required by bi
                 bad = "; ".join(i.message for i in spec.errors(issues))
                 judgement = Judgement(reasons=[f"the frozen spec is invalid: {bad}"])
             else:
-                judgement = gate.judge(analysis, execution.checks)
+                judgement = gate.judge(analysis, execution.checks, job.code)
             job.judgement = judgement
             job.reproduction = reproduction.build(analysis, execution.checks, issues)
             job.verdict_claimed = claimed_verdict(execution)

@@ -150,6 +150,14 @@ judges them from what you record. You only record measurements. Requirements:
 - Call p2s.measure(name, value, stderr=...) once per check, using the check's exact
   "quantity" string as name. Give a stderr for anything stochastic, or pass
   exact=True for a deterministic value. A missing stderr is flagged.
+- Every value you record must be computed by this script at run time: never type a
+  number in, never pick values to meet a check, never generate fake data. exact=True
+  is only for closed-form or exact arithmetic, never for simulation output, and never
+  together with a stderr. The judge reads this script: typed-in values count as not
+  measured, and a control whose measured value is its known value does not count.
+- If the simulation cannot settle a check within the time limit, record what it did
+  measure, with its real error bar. An inconclusive verdict is an acceptable outcome;
+  an invented one is not.
 - Call p2s.control(...) at least once on the control_hint: run the SAME estimator or
   code on a case with a known answer. tol must be within 10% of |known| unless
   known is 0.
@@ -261,7 +269,11 @@ Keep the same goal and the same output contract:
   comparable=False) for any deliberate departure from the paper
 - the script ends with p2s.finish(verdict, explanation); never print RESULT_JSON by hand
 The frozen spec cannot be changed: do not alter expected values or tolerances to fit
-the results. Output ONLY the corrected Python code inside one ```python code block. No prose."""
+the results. Fixing the script means making the simulation run and measure: never
+replace a measurement with a typed-in or invented number, never fake data, and never
+mark simulation output exact=True. If the simulation cannot settle a check in time,
+record what it measured with its real error bar; an inconclusive verdict is fine.
+Output ONLY the corrected Python code inside one ```python code block. No prose."""
 
 
 def repair_user(code: str, stderr: str, analysis: Analysis | None = None) -> str:
