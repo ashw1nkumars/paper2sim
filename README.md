@@ -90,7 +90,7 @@ Here is an animation the pipeline generated and ran, entirely on its own - a Mon
 
 ## Real runs across math, CS, and physics
 
-Three real runs, one per domain, driven live through the web app using **free** LLM providers ([Google Gemini 3.6 Flash](backend/services/llm/google.py) and [OpenRouter / DeepSeek](backend/services/llm/openrouter.py)). Each paper's central claim was extracted from its arXiv abstract, turned into a Python simulation, executed in the sandbox, and rendered with a verdict. These runs predate the [verdict gate](#how-a-verdict-is-judged), so each verdict is what the script reported about itself; the same papers re-run under the judged verdict are [below](#re-run-with-the-judged-verdict-2026-12-28).
+Three real runs, one per domain, driven live through the web app on [Google Gemini 3.6 Flash](backend/services/llm/google.py) and [OpenRouter / DeepSeek](backend/services/llm/openrouter.py). Each paper's central claim was extracted from its arXiv abstract, turned into a Python simulation, executed in the sandbox, and rendered with a verdict. These runs predate the [verdict gate](#how-a-verdict-is-judged), so each verdict is what the script reported about itself; the same papers re-run under the judged verdict are [below](#re-run-with-the-judged-verdict-2026-12-28).
 
 | Domain | Paper | Provider · model | Verdict (self-reported) |
 |--------|-------|------------------|---------|
