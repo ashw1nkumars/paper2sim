@@ -182,9 +182,17 @@ p2s API:
     (high-precision references via mpmath; f must use mpmath functions)
   p2s.finish(verdict, explanation)
 
-OPTIONAL interactive 3D: if (and only if) the simulation has natural 3D structure
-(a 3D trajectory or attractor, a point cloud, or a surface), ALSO write a file named
-exactly scene.json in the current directory so the UI can render it interactively.
+INTERACTIVE 3D: ALSO write a file named exactly scene.json in the current directory so
+the UI can render the result as a 3D scene the reader can rotate. Pick the most natural
+3D view of data this script computed: a trajectory or attractor in space, paths in
+(position, time), a cluster or lattice configuration in 3D, samples as a point cloud in a
+3D parameter or eigenvalue space, or a surface sampled as a grid of points (x, y, f(x, y)).
+All three coordinates must vary and mean something: never fill an axis with a constant
+(that is a 2D plot), and never add decoration. Every point must come from this script's
+own computed data. Examples: the three largest eigenvalues of each sampled matrix as a
+point cloud, one colour per parameter; the sites of a percolation cluster in Z^3; two
+particles' positions against time; a diffusing particle's (x, y, t) paths over a
+potential surface sampled as (x, y, V(x, y)).
 Schema:
 {
   "type": "scene3d",
@@ -216,7 +224,8 @@ v3d language, one expression, units are plain scene units:
 Every primitive sits on the build plate with its base at z = 0, and the finished part is CUT at
 z = 0, so sphere(r=1) |> at(0, 0, -1) keeps only the upper half. Example, the unit-sphere
 octant: (sphere(r=1) |> at(0, 0, -1)) & (box(1, 1, 1) |> at(0.5, 0.5, 0)) with center [0.5, 0.5, 0.5].
-This is optional and additive; still save figure_1.png and call p2s.finish."""
+The scene is additive: it never replaces the measurements, so still save figure_1.png,
+record every check with p2s and call p2s.finish."""
 
 
 def spec_block(analysis: Analysis) -> str:
