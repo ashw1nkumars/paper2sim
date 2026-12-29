@@ -1,0 +1,51 @@
+{
+ "version": 2,
+ "measurements": [
+  {
+   "name": "mode_separation",
+   "value": 0.04488701079212264,
+   "stderr": 0.025755734347098363,
+   "exact": false
+  },
+  {
+   "name": "delta_potential",
+   "value": 7.7129381988978,
+   "stderr": 9.241845449845218,
+   "exact": false
+  }
+ ],
+ "controls": [
+  {
+   "name": "mode_separation_control",
+   "measured": 0.07481249999958542,
+   "known": 0.0,
+   "tol": 0.1,
+   "stderr": 0.031464641970079726
+  }
+ ],
+ "decisions": [
+  {
+   "id": "U1",
+   "choice": "10.0",
+   "reason": "chosen strong coupling k >> 1/\u03c4_eff"
+  },
+  {
+   "id": "U2",
+   "choice": "v1=1.0, v2=0.5",
+   "reason": "asymmetric activity to test emergent repulsion"
+  },
+  {
+   "id": "U3",
+   "choice": "tau1=0.5, tau2=0.5",
+   "reason": "identical persistence for simplicity"
+  },
+  {
+   "id": "U4",
+   "choice": "dt=0.005, T=200.0",
+   "reason": "time step small enough for stability, long run for stationarity"
+  }
+ ],
+ "deviations": [],
+ "verdict": "inconclusive",
+ "explanation": "The measurements did not unambiguously satisfy the required positivity conditions, or the control did not show a clear zero mode. Further sampling may be needed."
+}

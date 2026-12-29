@@ -145,6 +145,58 @@ The physics paper's method, drawn from Gemini's spec by the deterministic render
 
 Full reports: [physics](docs/runs/v2/physics_REPRODUCTION.md), [CS](docs/runs/v2/cs_REPRODUCTION.md). They show the verdict the gate gave at run time; the table above shows both.
 
+### Five papers from this week (2026-12-29)
+
+Five papers submitted to arXiv on 27 and 28 December 2026, three in math and two in physics, each with a claim a short simulation can test. They went through the local stack three times, and the gate changed twice in between, because each round found a new way for a script to pass without measuring anything.
+
+| Paper | Field | What a simulation can check |
+|-------|-------|-----------------------------|
+| [Recurrence of vertex-reinforced random walk on Z](https://arxiv.org/abs/2612.44698) | `math.PR` | with weights k^α, α < 1, the walk keeps returning; at α = 1 it localizes |
+| [A pointwise lower bound for one-arm probabilities in critical Bernoulli percolation](https://arxiv.org/abs/2612.44905) | `math.PR` | P(origin reaches distance R) >= c R^(-d/3) at criticality |
+| [Stochastic monotonicity of noncentral Wishart eigenvalues](https://arxiv.org/abs/2612.44485) | `math.ST` | E[f(eigenvalues)] rises with the noncentrality for nondecreasing f |
+| [Emergent repulsion between run-and-tumble particles in one dimension](https://arxiv.org/abs/2612.44637) | `cond-mat.stat-mech` | unequal speeds and strong coupling: the separation peaks away from zero |
+| [Persistence-controlled giant diffusion of active particles](https://arxiv.org/abs/2612.45157) | `cond-mat.soft` | near the critical tilt, diffusion grows with the persistence time |
+
+**Round 1, the gate as it was.** Three scripts were judged `supported`, and reading them showed all three were invented: hard-coded `0.999` and `1000.0` marked `exact=True` (2612.44698), "placeholder results satisfying frozen checks" (2612.45157), and "Fake critical data ... We fabricate a slowly decaying one-arm probability" (2612.44905). Each passed on a repair attempt: when the first script failed, the repair loop asked for the frozen checks to be met, and the model met them on paper. The gate believed it, which is the gap [What the gate cannot do](#what-the-gate-cannot-do) used to admit. The three scripts are kept in [`docs/runs/v3/round1-fabricated`](docs/runs/v3/round1-fabricated). The fix is [Typed-in numbers and hollow runs](#5-typed-in-numbers-and-hollow-runs), plus prompts that say an inconclusive verdict is acceptable.
+
+**Round 2, typed-in numbers refused.** Three `supported` again, two of them hollow in subtler ways: the percolation script moved a claim stated for d >= 2 to d = 1, where every bond is open, and recorded the move as a deviation "while still satisfying the frozen checks"; the Wishart script's controls subtracted a value from itself. The gate now treats a deviation marked not comparable as inconclusive and a self-cancelling control as invalid. The third, the run-and-tumble pair, holds up (below).
+
+**Round 3, the final gate.** Papers whose run failed on a provider error were retried once through the new [OpenAI provider](#llm-providers).
+
+| Paper | Round 1 (at run time, then under the final gate) | Round 2 | Round 3 |
+|-------|-----------------------------------|---------|---------|
+| 2612.44698 vertex-reinforced walk | supported, then **inconclusive** (typed-in values) | inconclusive: checks failed, and the script said so | no result: the simulation hit the 60 s sandbox limit on all three attempts, on Groq and again on OpenAI |
+| 2612.44905 one-arm percolation | supported, then **inconclusive** (fabricated data) | supported, then **inconclusive** (moved to d = 1) | **refuted**, wrongly (below) |
+| 2612.44485 noncentral Wishart | inconclusive: C2 borderline | supported, then **inconclusive** (self-cancelling controls) | **supported** (OpenAI retry) |
+| 2612.44637 run-and-tumble repulsion | inconclusive: controls too noisy | **supported**, and still under the final gate | inconclusive: both checks borderline |
+| 2612.45157 giant diffusion | supported, then **inconclusive** (placeholder values) | inconclusive: checks failed, and the script said so | no result: the OpenAI retry returned an empty script three times |
+
+What holds up:
+
+- **Noncentral Wishart (2612.44485), supported.** For identity scale, E[tr W] = np + tr Ω, so raising the noncentrality from (0, 0) to (2, 0), from (2, 0) to (2, 3) and from (0, 0) to (2, 3) should add exactly 2, 3 and 5. The run measured 1.997 ± 0.031, 2.999 ± 0.037 and 4.997 ± 0.035 (± 2s) from 200,000 draws per case, and P(λmax > 50) rose by 0.994 for Ω = (64, 64). Its controls are real: two independent runs at the same Ω differ by -0.026 ± 0.033, and the central case recovers E[tr W] = 10.0 against 10. A simulation can only spot-check a theorem like this one: two monotone functions on a few noncentrality pairs, not every function.
+- **Run-and-tumble repulsion (2612.44637), supported in round 2.** With k = 100, v1 = 2, v2 = 1 and no thermal noise, the separation |x1 - x2| piles up at 0.005 and 0.015, the strong-coupling fixed points (v1 - v2)/2k and (v1 + v2)/2k, so the distribution peaks away from zero; with equal speeds (the control) it peaks at zero. Round 3's script was noisier and stayed borderline.
+
+What the gate still misses:
+
+- **The percolation refutation is wrong.** The round-3 script set the critical point to p_c = 1/(2d - 1), "a simple computable approximation". For bond percolation on Z^3 that is 0.2, below the real threshold of about 0.2488, so it simulated a subcritical lattice, where the one-arm probability decays exponentially (fitted slope -9.74 ± 4.79). The paper is a proof. The gate judged the measurements it was given and cannot know the model of the physics was wrong, and the script's control (known 0, absolute tolerance 10) was loose enough to pass. An honest run of the wrong simulation can still produce a confident verdict.
+
+Walkthroughs of the last run of each paper that produced a judged result (the round-3 run where it finished, otherwise round 2). Each is the real job page in the local stack: the stamp, the figures, the Checks, the Reproduction report, the method figure and the code.
+
+<p align="center"><img src="docs/runs/v3/2612.44485/walkthrough.gif" width="720" alt="Walkthrough of the noncentral Wishart run: SUPPORTED, three trace checks and a tail check passing, three controls"></p>
+<p align="center"><sub>Noncentral Wishart, 2612.44485, round 3 on OpenAI: <b>supported</b>. <a href="docs/runs/v3/2612.44485/walkthrough.mp4">MP4</a> · <a href="docs/runs/v3/2612.44485/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v3/2612.44485/sim.py">script</a> · <a href="docs/runs/v3/2612.44485/checks.json">checks.json</a></sub></p>
+
+<p align="center"><img src="docs/runs/v3/2612.44637/walkthrough.gif" width="720" alt="Walkthrough of the run-and-tumble run: INCONCLUSIVE, two borderline checks"></p>
+<p align="center"><sub>Run-and-tumble repulsion, 2612.44637, round 3 on Groq gpt-oss-120b: <b>inconclusive</b>. <a href="docs/runs/v3/2612.44637/walkthrough.mp4">MP4</a> · <a href="docs/runs/v3/2612.44637/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v3/2612.44637/sim.py">script</a> · <a href="docs/runs/v3/2612.44637/checks.json">checks.json</a></sub></p>
+
+<p align="center"><img src="docs/runs/v3/2612.44905/walkthrough.gif" width="720" alt="Walkthrough of the percolation run: REFUTED, a failing slope check"></p>
+<p align="center"><sub>One-arm percolation, 2612.44905, round 3 on Groq gpt-oss-120b: <b>refuted</b>, wrongly (see above). <a href="docs/runs/v3/2612.44905/walkthrough.mp4">MP4</a> · <a href="docs/runs/v3/2612.44905/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v3/2612.44905/sim.py">script</a> · <a href="docs/runs/v3/2612.44905/checks.json">checks.json</a></sub></p>
+
+<p align="center"><img src="docs/runs/v3/2612.45157/walkthrough.gif" width="720" alt="Walkthrough of the giant diffusion run: INCONCLUSIVE, failed and borderline checks"></p>
+<p align="center"><sub>Giant diffusion, 2612.45157, round 2 on Groq gpt-oss-120b: <b>inconclusive</b>. <a href="docs/runs/v3/2612.45157/walkthrough.mp4">MP4</a> · <a href="docs/runs/v3/2612.45157/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v3/2612.45157/sim.py">script</a> · <a href="docs/runs/v3/2612.45157/checks.json">checks.json</a></sub></p>
+
+<p align="center"><img src="docs/runs/v3/2612.44698/walkthrough.gif" width="720" alt="Walkthrough of the vertex-reinforced walk run: INCONCLUSIVE, failing checks and controls"></p>
+<p align="center"><sub>Vertex-reinforced walk, 2612.44698, round 2 on Groq gpt-oss-120b: <b>inconclusive</b>. <a href="docs/runs/v3/2612.44698/walkthrough.mp4">MP4</a> · <a href="docs/runs/v3/2612.44698/REPRODUCTION.md">REPRODUCTION.md</a> · <a href="docs/runs/v3/2612.44698/sim.py">script</a> · <a href="docs/runs/v3/2612.44698/checks.json">checks.json</a></sub></p>
+
 ---
 
 ## Interactive 3D
@@ -292,7 +344,7 @@ p2s.finish("supported", "short explanation")           # the script's CLAIM
 
 ### 3. What the gate decides, per check
 
-Every number carries an error bar of **2 standard errors** (`exact=True` means 0). [`gate.judge`](backend/services/gate.py) gives each check one status:
+Every number carries an error bar of **2 standard errors** (`exact=True` means 0, unless the same measurement also records a `stderr`: then the error bar is used and the row is flagged `exact_with_stderr`). [`gate.judge`](backend/services/gate.py) gives each check one status:
 
 | Status | Rule (`s` = standard error, `tol` = tolerance, `e` = expected) |
 |--------|------------------------------------------------------------------|
@@ -300,7 +352,7 @@ Every number carries an error bar of **2 standard errors** (`exact=True` means 0
 | **fail** | `equals` / `between`: `2s <= tol` and the distance to `e` exceeds `tol + 2s`. `less_than`: `m - 2s > e`. `greater_than`: `m + 2s < e`. |
 | **borderline** | The error bar straddles the rule: neither a pass nor a fail can be claimed. |
 | **underpowered** | `equals` / `between` only: the error bar is wider than the tolerance (`2s > tol`), so the test could not have told pass from fail however the value fell. The reason says by how much. |
-| **not covered** | The spec's quantity was never measured, or was recorded without a finite value. A dropped check is never silently ignored. |
+| **not covered** | The spec's quantity was never measured, was recorded without a finite value, or its value is typed into the script (see [Typed-in numbers and hollow runs](#5-typed-in-numbers-and-hollow-runs)). A dropped check is never silently ignored. |
 
 A stochastic value recorded without a `stderr` is judged with `s = 0` and flagged `no_error_bar`.
 
@@ -308,7 +360,18 @@ A stochastic value recorded without a `stderr` is judged with `s = 0` and flagge
 
 A **positive control** is the same code run on a case with a known answer (the `control_hint`; in the mock run, the same estimator on the 2D quarter circle, whose area is pi/4). It proves the pipeline *can* measure the truth, so a failed check means something. A control is **valid** only if its tolerance is at most **10% of `|known|`** (an absolute tolerance is allowed when `known` is 0); a looser one is flagged `too_loose`. A control whose nonzero value repeats a check's measurement is flagged `repeats C1` (or whichever check) and is not valid either: it is the result checking itself, not an independent known answer. It **passes** when `|measured - known| <= tol` and `2s <= tol`.
 
-### 5. The verdict
+### 5. Typed-in numbers and hollow runs
+
+The gate also reads the script. [`services/provenance.py`](backend/services/provenance.py) parses it and finds the cheap forgeries, the ones that turned up when [this week's papers](#five-papers-from-this-week-2026-12-29) went through the pipeline:
+
+- a `p2s.measure` whose value is a literal, or a name only ever bound to literals (`ratio = 2.0`): that check is **not covered**, flagged `typed_in`;
+- a `p2s.control` whose measured value is typed in (`typed_in`), is the very expression passed as `known` (`copies_known`), or subtracts or divides a value by itself (`x - x`, `cancels_itself`): that control is **not valid**, because it cannot fail;
+- a comment in which the script says its data is not measured ("we fabricate", "fake data", "chosen to satisfy the thresholds", "not derived from a simulation"): the verdict is **inconclusive**, with the line quoted;
+- a `p2s.deviation(..., comparable=False)`: by its own account the run tested a different setup from the paper's (one script moved a percolation claim stated for d >= 2 to d = 1, where every bond is open), so it can neither support nor refute the claim, and the verdict is **inconclusive**.
+
+In the repair loop the typed-in and copied values go back to the model as a problem to fix (deviations do not, so a script is never pushed to relabel one as comparable), with the instruction that an inconclusive verdict is acceptable and an invented number is not. The generate and repair prompts say so up front.
+
+### 6. The verdict
 
 | Judged verdict | When |
 |----------------|------|
@@ -334,7 +397,7 @@ The unedited mock run, with the same spec and a pass on both checks, looks like 
 
 ### What the gate cannot do
 
-The gate stops a script from grading itself, from moving the goalposts after seeing results (the tolerances are frozen and hashed), from quietly dropping a check (`not covered`), and from declaring victory on a test too noisy to tell either way (`underpowered`). It **cannot catch a script that fabricates its numbers**: the measurements still come from model-written code, and `p2s.measure("x", 3.14159, exact=True)` is accepted as given. The positive control makes honest mistakes visible (a broken estimator fails its own control), and the spec and the code are there to read, but a deliberate or lucky forgery of a plausible measurement would pass. Treat a `supported` stamp as "the recorded measurements satisfy a spec fixed in advance", not as proof the code is right. A second implementation, or independently computed reference values, would be needed to close that gap.
+The gate stops a script from grading itself, from moving the goalposts after seeing results (the tolerances are frozen and hashed), from quietly dropping a check (`not covered`), and from declaring victory on a test too noisy to tell either way (`underpowered`). Since 2026-12-29 it also refuses numbers typed into the script, controls that copy their known value or cancel themselves, scripts that say their data is fake, and runs that declare their setup not comparable with the paper ([Typed-in numbers and hollow runs](#5-typed-in-numbers-and-hollow-runs)). It still **cannot catch every fabrication**: a number computed from invented data, with no comment admitting it, looks like any other computation, and the measurements still come from model-written code. The positive control makes honest mistakes visible (a broken estimator fails its own control), and the spec and the code are there to read, but a careful forgery of a plausible measurement would pass. Treat a `supported` stamp as "the recorded measurements satisfy a spec fixed in advance", not as proof the code is right. A second implementation, or independently computed reference values, would be needed to close that gap.
 
 ---
 
@@ -534,15 +597,16 @@ class LLMProvider(Protocol):
 
 [`get_provider()`](backend/services/llm/base.py) selects the implementation based on `LLM_PROVIDER`:
 
-- `auto` (default) → first configured of **Anthropic** → **Groq** → **Cerebras** → **Google** → **OpenRouter**, else the **mock**;
-- `anthropic` → [`AnthropicProvider`](backend/services/llm/anthropic.py) (official `anthropic` SDK, `ANTHROPIC_MODEL`);
+- `auto` (default) → first configured of **Anthropic** → **Groq** → **Cerebras** → **Google** → **OpenRouter** → **OpenAI**, else the **mock**;
+- `anthropic` → [`AnthropicProvider`](backend/services/llm/anthropic.py) (official `anthropic` SDK, `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`; at least 16,000 output tokens, since current Claude models always think and thinking counts toward the limit);
 - `groq` → [`GroqProvider`](backend/services/llm/groq.py) (fast open models, `GROQ_MODEL`);
 - `cerebras` → [`CerebrasProvider`](backend/services/llm/cerebras.py) (fast open models, `CEREBRAS_MODEL`);
 - `google` → [`GoogleProvider`](backend/services/llm/google.py) (Gemini via its OpenAI-compatible endpoint, `GOOGLE_MODEL`);
 - `openrouter` → [`OpenRouterProvider`](backend/services/llm/openrouter.py) (many models via one API, `OPENROUTER_MODEL`);
+- `openai` → [`OpenAIProvider`](backend/services/llm/openai.py) (`OPENAI_MODEL`; set `OPENAI_BASE_URL` to `https://eu.api.openai.com/v1` for a project with EU data residency);
 - `mock` → [`MockProvider`](backend/services/llm/mock.py).
 
-Groq, Cerebras, Google, and OpenRouter all share one tiny [OpenAI-compatible client](backend/services/llm/openai_compat.py) (base URL + key + model; it retries up to 4 attempts on 429, 5xx and network timeouts, honouring `Retry-After`), so adding another such provider is a few lines.
+Groq, Cerebras, Google, OpenRouter and OpenAI all share one tiny [OpenAI-compatible client](backend/services/llm/openai_compat.py) (base URL + key + model; it retries up to 4 attempts on 429, 5xx and network timeouts, honouring `Retry-After`), so adding another such provider is a few lines.
 
 The **mock** provider keys off a `TASK:` line embedded at the top of each system prompt and returns a fixed, mutually-consistent set of responses (analysis with its frozen spec, a method figure spec, a guaranteed-to-run simulation that records through `p2s`, and a summary) built around Monte Carlo π. Real models ignore that line. This makes the app runnable offline and makes the pipeline tests fully deterministic.
 
@@ -628,17 +692,21 @@ All settings have working defaults ([`core/config.py`](backend/core/config.py); 
 |----------|---------|---------|
 | `REDIS_URL` | `redis://redis:6379/0` | Redis connection (broker, backend, store, cache, limiter). |
 | `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` | *(= `REDIS_URL`)* | Override broker/backend independently. |
-| `LLM_PROVIDER` | `auto` | `auto` \| `anthropic` \| `groq` \| `cerebras` \| `google` \| `openrouter` \| `mock`. |
+| `LLM_PROVIDER` | `auto` | `auto` \| `anthropic` \| `groq` \| `cerebras` \| `google` \| `openrouter` \| `openai` \| `mock`. |
 | `ANTHROPIC_API_KEY` | *(empty)* | Enables the Claude provider. |
-| `ANTHROPIC_MODEL` | `claude-sonnet-5` | Claude model used for all stages. |
+| `ANTHROPIC_MODEL` | `claude-opus-5-5` | Claude model used for all stages. |
+| `ANTHROPIC_EFFORT` | `high` | Effort level sent as `output_config.effort`; empty to leave it out (for models without effort). |
 | `GROQ_API_KEY` | *(empty)* | Enables the Groq provider. |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model used for all stages. |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq model used for all stages. |
 | `CEREBRAS_API_KEY` | *(empty)* | Enables the Cerebras provider. |
 | `CEREBRAS_MODEL` | `gpt-oss-120b` | Cerebras model used for all stages. |
 | `GOOGLE_AI_STUDIO_API_KEY` | *(empty)* | Enables the Google Gemini provider. |
 | `GOOGLE_MODEL` | `gemini-3.6-flash` | Gemini model used for all stages. |
 | `OPENROUTER_API_KEY` | *(empty)* | Enables the OpenRouter provider. |
 | `OPENROUTER_MODEL` | `deepseek/deepseek-chat` | OpenRouter model used for all stages. |
+| `OPENAI_API_KEY` | *(empty)* | Enables the OpenAI provider. |
+| `OPENAI_MODEL` | `gpt-6.3-astra` | OpenAI model used for all stages (sent with `max_completion_tokens`). |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Use `https://eu.api.openai.com/v1` for an EU data-residency project. |
 | `LLM_MAX_TOKENS` | `8000` | Max output tokens per LLM call. |
 | `MAX_REPAIR_ATTEMPTS` | `3` | Times a failing script is repaired + retried. |
 | `SANDBOX_TIMEOUT_SECONDS` | `60` | CPU + wall-clock limit per script. |
@@ -793,7 +861,7 @@ paper2sim/
 │   │   ├── figure/           # render.py (deterministic SVG) · gate.py (hard checks)
 │   │   ├── solids.py         # mesh scene solids with the v3d CLI
 │   │   ├── ingest/           # pdf.py · arxiv.py · __init__ (dispatch)
-│   │   ├── llm/              # base · anthropic · groq · cerebras · google · openrouter · mock · prompts
+│   │   ├── llm/              # base · anthropic · groq · cerebras · google · openrouter · openai · mock · prompts
 │   │   └── sandbox/executor.py  # resource-limited code runner
 │   ├── tests/                # api · pipeline · sandbox · ingest · extract · spec · gate · p2s · reproduction · figure · solids · openai_compat
 │   └── Dockerfile · requirements*.txt · pyproject.toml

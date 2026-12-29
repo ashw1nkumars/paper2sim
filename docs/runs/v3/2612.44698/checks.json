@@ -1,0 +1,58 @@
+{
+ "version": 2,
+ "measurements": [
+  {
+   "name": "max_abs_position",
+   "value": 22.6,
+   "stderr": 4.433959855479072,
+   "exact": false
+  },
+  {
+   "name": "distinct_sites",
+   "value": 36.8,
+   "stderr": 5.171073389539158,
+   "exact": false
+  }
+ ],
+ "controls": [
+  {
+   "name": "max_abs_position_control",
+   "measured": 3.0,
+   "known": 30.0,
+   "tol": 3.0,
+   "stderr": null
+  },
+  {
+   "name": "distinct_sites_control",
+   "measured": 5.0,
+   "known": 30.0,
+   "tol": 3.0,
+   "stderr": null
+  }
+ ],
+ "decisions": [
+  {
+   "id": "U1",
+   "choice": "\u03b1 = 0.5",
+   "reason": "mid\u2011range sublinear exponent to test recurrence"
+  },
+  {
+   "id": "U2",
+   "choice": "N = 500000",
+   "reason": "large enough to observe range growth but within time limit"
+  },
+  {
+   "id": "U3",
+   "choice": "seed = 42",
+   "reason": "fixed seed for reproducibility"
+  },
+  {
+   "id": "U4",
+   "choice": "initial local time = 1",
+   "reason": "standard choice giving weight 1 at start"
+  }
+ ],
+ "deviations": [],
+ "verdict": "inconclusive",
+ "explanation": "The simulated walk did not clearly exceed the thresholds; results are inconclusive regarding recurrence."
+}
