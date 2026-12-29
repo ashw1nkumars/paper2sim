@@ -60,3 +60,38 @@ def test_does_not_retry_a_400(monkeypatch):
     with pytest.raises(RuntimeError, match="400"):
         _call()
     assert len(calls) == 1
+
+
+def _capture(monkeypatch):
+    sent = {}
+
+    def post(url, headers=None, json=None, timeout=None):
+        sent.update(url=url, json=json)
+        return _ok()
+
+    monkeypatch.setattr(openai_compat.httpx, "post", post)
+    return sent
+
+
+def test_token_field_defaults_to_max_tokens(monkeypatch):
+    sent = _capture(monkeypatch)
+    _call()
+    assert sent["json"]["max_tokens"] == 10 and "max_completion_tokens" not in sent["json"]
+
+
+def test_openai_provider_uses_max_completion_tokens_and_base_url(monkeypatch):
+    from core.config import get_settings
+    from services.llm.openai import OpenAIProvider
+
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://eu.api.openai.com/v1/")
+    get_settings.cache_clear()
+    try:
+        sent = _capture(monkeypatch)
+        assert OpenAIProvider().complete("s", "u") == "hi"
+    finally:
+        get_settings.cache_clear()
+    assert sent["url"] == "https://eu.api.openai.com/v1/chat/completions"
+    assert "max_completion_tokens" in sent["json"] and "max_tokens" not in sent["json"]
+    assert sent["json"]["model"] == "gpt-5.5"

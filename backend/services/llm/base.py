@@ -43,6 +43,10 @@ def get_provider() -> LLMProvider:
         from .openrouter import OpenRouterProvider
 
         return OpenRouterProvider()
+    if choice == "openai":
+        from .openai import OpenAIProvider
+
+        return OpenAIProvider()
     if choice == "auto":
         if settings.anthropic_api_key:
             from .anthropic import AnthropicProvider
@@ -64,6 +68,10 @@ def get_provider() -> LLMProvider:
             from .openrouter import OpenRouterProvider
 
             return OpenRouterProvider()
+        if settings.openai_api_key:
+            from .openai import OpenAIProvider
+
+            return OpenAIProvider()
 
     from .mock import MockProvider
 
