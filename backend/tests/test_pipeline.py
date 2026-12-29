@@ -133,9 +133,10 @@ def test_pipeline_repairs_a_script_that_omits_a_check(monkeypatch):
 
 def test_gate_overrides_a_script_that_claims_too_much(monkeypatch):
     jobs = _setup(monkeypatch, "job3")
+    # A computed (not typed-in) value that contradicts the claim.
     lying = _SIMULATION_CODE.replace(
         'p2s.measure("error_decay_exponent", slope, stderr=slope_se)',
-        'p2s.measure("error_decay_exponent", 0.0, stderr=0.01)',
+        'p2s.measure("error_decay_exponent", 0.0 * slope, stderr=0.01)',
     ).replace("claim = abs(", "claim = True or abs(")
     monkeypatch.setattr(
         tasks, "get_provider", lambda: Scripted(generate=[f"```python\n{lying}\n```"])
@@ -146,6 +147,24 @@ def test_gate_overrides_a_script_that_claims_too_much(monkeypatch):
     assert final.verdict_claimed == "supported"
     assert final.verdict == "refuted"
     assert final.judgement.rows[0].status == "fail"
+
+
+def test_typed_in_measurement_is_sent_back_then_not_covered(monkeypatch):
+    jobs = _setup(monkeypatch, "job3b")
+    typed = _SIMULATION_CODE.replace(
+        'p2s.measure("error_decay_exponent", slope, stderr=slope_se)',
+        'p2s.measure("error_decay_exponent", -0.5, exact=True)',
+    )
+    reply = f"```python\n{typed}\n```"
+    provider = Scripted(generate=[reply], repair=[reply])
+    monkeypatch.setattr(tasks, "get_provider", lambda: provider)
+
+    run(jobs, "job3b")
+    final = jobs["job3b"]
+    repairs = [u for t, u in provider.calls if t == "repair"]
+    assert repairs and "typed into the script" in repairs[0]
+    assert final.verdict == "inconclusive"
+    assert "typed_in" in final.judgement.rows[0].flags
 
 
 def test_bad_spec_is_re_asked_once_then_frozen(monkeypatch):

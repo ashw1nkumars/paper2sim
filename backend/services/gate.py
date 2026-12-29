@@ -9,6 +9,7 @@ import math
 from typing import Any
 
 from models.job import Analysis, Check, CheckRow, ControlRow, Judgement
+from services import provenance
 
 _Z = 2.0  # error bars are +/- 2 standard errors
 _CONTROL_MAX_REL_TOL = 0.1
@@ -66,7 +67,9 @@ def _status(c: Check, m: float, s: float) -> str:
     return "fail" if m + _Z * s < e else "borderline"
 
 
-def _judge_check(c: Check, meas: dict[str, dict[str, Any]]) -> tuple[CheckRow, str | None]:
+def _judge_check(
+    c: Check, meas: dict[str, dict[str, Any]], prov: provenance.Provenance
+) -> tuple[CheckRow, str | None]:
     row = CheckRow(
         id=c.id, statement=c.statement, quantity=c.quantity, rule=_rule(c), status="not_covered"
     )
@@ -79,6 +82,15 @@ def _judge_check(c: Check, meas: dict[str, dict[str, Any]]) -> tuple[CheckRow, s
     exact = bool(m.get("exact"))
     stderr = _fnum(m.get("stderr"))
     row.measured = value
+    if c.quantity in prov.typed:
+        row.flags.append("typed_in")
+        line = prov.typed[c.quantity]
+        why = f"is typed into the script (line {line}), not measured"
+        return row, f"{c.id} not covered: {c.quantity!r} {why}"
+    if exact and stderr is not None and stderr != 0:
+        # A value that carries an error bar is not exact, whatever the flag says.
+        exact = False
+        row.flags.append("exact_with_stderr")
     row.stderr = 0.0 if exact else stderr
     if stderr is None and not exact:
         row.flags.append("no_error_bar")
@@ -139,8 +151,11 @@ def _flag_repeats(controls: list[ControlRow], rows: list[CheckRow]) -> None:
                 break
 
 
-def judge(analysis: Analysis, checks_json: dict[str, Any] | None) -> Judgement:
+def judge(
+    analysis: Analysis, checks_json: dict[str, Any] | None, code: str | None = None
+) -> Judgement:
     j = Judgement()
+    prov = provenance.scan(code)
     if not analysis.checks:
         j.reasons.append("the spec has no checks")
         return j
@@ -151,12 +166,22 @@ def judge(analysis: Analysis, checks_json: dict[str, Any] | None) -> Judgement:
 
     check_reasons: list[tuple[str, str]] = []  # (status, reason)
     for c in analysis.checks:
-        row, reason = _judge_check(c, meas)
+        row, reason = _judge_check(c, meas, prov)
         j.rows.append(row)
         if reason:
             check_reasons.append((row.status, reason))
 
     j.controls = [_judge_control(c) for c in data.get("controls") or [] if isinstance(c, dict)]
+    for c in j.controls:
+        if c.name in prov.control_typed:
+            c.valid = False
+            c.flags.append("typed_in")
+        elif c.name in prov.control_copies_known:
+            c.valid = False
+            c.flags.append("copies_known")
+        elif c.name in prov.control_cancels:
+            c.valid = False
+            c.flags.append("cancels_itself")
     _flag_repeats(j.controls, j.rows)
     control_reasons: list[str] = []
     for c in j.controls:
@@ -165,6 +190,23 @@ def judge(analysis: Analysis, checks_json: dict[str, Any] | None) -> Judgement:
             control_reasons.append(
                 f"control {c.name} {repeat}'s measurement, so it is not an independent known answer"
             )
+        elif "typed_in" in c.flags:
+            line = prov.control_typed[c.name]
+            control_reasons.append(
+                f"control {c.name} is typed into the script (line {line}), not measured"
+            )
+        elif "copies_known" in c.flags:
+            line = prov.control_copies_known[c.name]
+            control_reasons.append(
+                f"control {c.name} passes its known value as the measurement (line {line})"
+            )
+        elif "cancels_itself" in c.flags:
+            line = prov.control_cancels[c.name]
+            control_reasons.append(
+                f"control {c.name} subtracts or divides a value by itself (line {line}), "
+                "so it cannot fail"
+            )
+
         elif "too_loose" in c.flags:
             control_reasons.append(
                 f"control {c.name} too loose: tolerance > 10% of the known value"
@@ -184,8 +226,19 @@ def judge(analysis: Analysis, checks_json: dict[str, Any] | None) -> Judgement:
     elif not control_ok and not control_reasons:
         control_reasons.append("no valid control passed")
 
+    blockers = [
+        f"the script says its data is not measured (line {n}: {t!r})" for n, t in prov.fake_comments
+    ]
+    blockers += [
+        f"the run says its setup is not comparable with the paper: {d.get('text', '')!r}"
+        for d in data.get("deviations") or []
+        if isinstance(d, dict) and not d.get("comparable", False)
+    ]
     statuses = [r.status for r in j.rows]
-    if control_ok and "fail" in statuses:
+    if blockers:
+        j.verdict = "inconclusive"
+        j.reasons += blockers + [r for _, r in check_reasons] + control_reasons
+    elif control_ok and "fail" in statuses:
         j.verdict = "refuted"
         j.reasons += [r for st, r in check_reasons if st == "fail"]
     elif control_ok and all(st == "pass" for st in statuses):
@@ -197,7 +250,9 @@ def judge(analysis: Analysis, checks_json: dict[str, Any] | None) -> Judgement:
     return j
 
 
-def preflight(analysis: Analysis, checks_json: dict[str, Any] | None) -> list[str]:
+def preflight(
+    analysis: Analysis, checks_json: dict[str, Any] | None, code: str | None = None
+) -> list[str]:
     """What a run still owes the gate. Empty means the run can be judged."""
     if checks_json is None:
         return [
@@ -236,5 +291,20 @@ def preflight(analysis: Analysis, checks_json: dict[str, Any] | None) -> list[st
     if checks_json.get("verdict") is None:
         problems.append(
             "p2s.finish(verdict, explanation) was never called (or the script crashed)."
+        )
+    prov = provenance.scan(code)
+    typed = sorted(
+        set(prov.typed)
+        | set(prov.control_typed)
+        | set(prov.control_copies_known)
+        | set(prov.control_cancels)
+    )
+    if typed or prov.fake_comments:
+        what = ", ".join(repr(t) for t in typed) or "some values"
+        problems.append(
+            f"{what} are typed into the script or copied from the known answer instead of "
+            "measured. Compute every recorded value from the simulation in this script, with "
+            "its real error bar. If the simulation cannot settle a check in time, record what "
+            "it did measure: an inconclusive verdict is acceptable, an invented number is not."
         )
     return problems

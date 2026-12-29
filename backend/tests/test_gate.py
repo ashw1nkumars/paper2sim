@@ -165,3 +165,68 @@ def test_control_that_repeats_a_check_measurement_is_not_valid():
 def test_zero_valued_control_is_not_treated_as_a_repeat():
     j = judge(spec(C1), data([m("k", 0.0, 0.01)], controls=[ctl(measured=0.0, known=0.0)]))
     assert "repeats C1" not in j.controls[0].flags
+
+
+def test_typed_in_measurement_is_not_covered():
+    code = 'import p2s\np2s.measure("k", -0.5, exact=True)\n'
+    j = judge(spec(C1), data([m("k", -0.5, exact=True)]), code)
+    assert j.rows[0].status == "not_covered" and "typed_in" in j.rows[0].flags
+    assert j.verdict == "inconclusive"
+    assert any("typed into the script (line 2)" in r for r in j.reasons)
+
+
+def test_exact_with_an_error_bar_uses_the_error_bar():
+    j = judge(spec(C1), data([m("k", -0.5, stderr=0.1, exact=True)]))
+    assert "exact_with_stderr" in j.rows[0].flags
+    assert j.rows[0].status == "underpowered" and j.verdict == "inconclusive"
+
+
+def test_typed_in_control_is_not_valid():
+    code = 'import p2s\nD = 1.0\np2s.control("K", measured=D, known=1.0, tol=0.05)\n'
+    j = judge(spec(C1), data([m("k", -0.49, 0.01)]), code)
+    assert not j.controls[0].valid and "typed_in" in j.controls[0].flags
+    assert j.verdict == "inconclusive"
+    assert any("control K is typed into the script" in r for r in j.reasons)
+
+
+def test_control_that_copies_known_is_not_valid():
+    code = 'import p2s, math\nref = math.pi / 4\np2s.control("K", ref, ref, 0.05)\n'
+    j = judge(spec(C1), data([m("k", -0.49, 0.01)]), code)
+    assert "copies_known" in j.controls[0].flags and j.verdict == "inconclusive"
+
+
+def test_script_that_admits_fake_data_is_inconclusive():
+    code = "import p2s\n# We fabricate the critical data to keep it quick\n"
+    j = judge(spec(C1), data([m("k", -0.49, 0.01)]), code)
+    assert j.verdict == "inconclusive"
+    assert any("says its data is not measured (line 2" in r for r in j.reasons)
+
+
+def test_preflight_asks_for_real_measurements():
+    code = 'import p2s\np2s.measure("k", -0.5, exact=True)\n'
+    owed = preflight(spec(C1), data([m("k", -0.5, exact=True)]), code)
+    assert any("'k' are typed into the script" in p and "inconclusive" in p for p in owed)
+
+
+def test_control_that_cancels_itself_is_not_valid():
+    code = (
+        "import p2s\nimport numpy as np\nmean = np.mean([1.0, 2.0])\ndiff = mean - mean\n"
+        "p2s.control('K', measured=diff, known=0.0, tol=0.01, stderr=0.0)\n"
+    )
+    j = judge(spec(C1), data([m("k", -0.49, 0.01)], controls=[ctl(0.0, 0.0, 0.01, 0.0)]), code)
+    assert "cancels_itself" in j.controls[0].flags and j.verdict == "inconclusive"
+    assert any("cannot fail" in r for r in j.reasons)
+
+
+def test_deviation_that_is_not_comparable_blocks_a_verdict():
+    d = data([m("k", -0.49, 0.01)])
+    d["deviations"] = [{"text": "ran in d=1", "reason": "trivial", "comparable": False}]
+    j = judge(spec(C1), d)
+    assert j.verdict == "inconclusive"
+    assert any("not comparable with the paper: 'ran in d=1'" in r for r in j.reasons)
+
+
+def test_comparable_deviation_keeps_the_verdict():
+    d = data([m("k", -0.49, 0.01)])
+    d["deviations"] = [{"text": "3D ball", "reason": "same rate", "comparable": True}]
+    assert judge(spec(C1), d).verdict == "supported"
