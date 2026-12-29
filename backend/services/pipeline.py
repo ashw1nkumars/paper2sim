@@ -118,6 +118,11 @@ def run_pipeline(self, job_id: str) -> str:  # noqa: ARG001 (self required by bi
             store.save_job(job)
             ran = execution.returncode == 0
             owed = gate.preflight(analysis, execution.checks, code) if ran else []
+            if ran and not execution.scene:
+                owed.append(
+                    "No scene.json was written. Keep everything else in the script as it is and "
+                    "add a scene.json of data this script computed, with three varying axes."
+                )
             if execution.returncode == 0 and execution.artifacts and not owed:
                 break
             if attempt < _settings.max_repair_attempts:
