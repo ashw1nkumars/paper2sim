@@ -36,13 +36,13 @@ Scenes:
 11. Figure 1: unchanged from v2. This is the closing frame.
 
 Every figure in v3 comes from this repository:
-- pipeline stages and statuses: `README.md` (How it works) and `backend/models/job.py`;
-- the gate's numbers, spec hash and claim: `frontend/e2e/mock-run/checks.json` and `frontend/e2e/mock-run/REPRODUCTION.md`, the real output of the offline mock run; the `p2s` calls from `README.md` (The `p2s` instruments);
-- the re-runs: `README.md` (Re-run with the judged verdict);
+- pipeline stages and statuses: [how-it-works.md](../how-it-works.md) and `backend/models/job.py`;
+- the gate's numbers, spec hash and claim: `frontend/e2e/mock-run/checks.json` and `frontend/e2e/mock-run/REPRODUCTION.md`, the real output of the offline mock run; the `p2s` calls from [verdict-gate.md](../verdict-gate.md) (The `p2s` instruments);
+- the re-runs: [runs/README.md](../runs/README.md) (Re-run with the judged verdict);
 - the reproduction numbers, choices and deviation: `frontend/e2e/mock-run/REPRODUCTION.md`;
 - the method figure: `frontend/e2e/mock-run/method.svg`, box positions scaled by 1.29, labels set in Geist Mono, one label wrapped to two lines;
-- the solid: its source from `frontend/e2e/mock-run/scene.json` (also in `README.md`, Solid bodies), its triangle count, watertightness and volume from `frontend/e2e/mock-run/scene.resolved.json` (volume 0.524; pi/6 = 0.5236);
-- the stack: as in v2, plus `backend/requirements.txt` (sympy), `README.md` (`p2s.exact` uses mpmath) and `backend/Dockerfile` (v3dprinter).
+- the solid: its source from `frontend/e2e/mock-run/scene.json` (also in [3d-and-solids.md](../3d-and-solids.md), Solid bodies), its triangle count, watertightness and volume from `frontend/e2e/mock-run/scene.resolved.json` (volume 0.524; pi/6 = 0.5236);
+- the stack: as in v2, plus `backend/requirements.txt` (sympy), [verdict-gate.md](../verdict-gate.md) (`p2s.exact` uses mpmath) and `backend/Dockerfile` (v3dprinter).
 
 The Monte Carlo points and the intro and outro histograms are drawn for the reel, as in v2. The
 octant's mesh lines are drawn for the reel; they are not the GLB's triangles.
@@ -71,10 +71,10 @@ Scenes:
 10. Figure 1: the semicircle density y = sqrt(4 - x^2) / (2 pi) over histogram bars of its exact bin averages, with `p2s`, the caption and the repo reference. This is the closing frame.
 
 Every figure in the reel comes from this repository: the three runs, arXiv ids, providers and
-verdicts from `README.md` (Real runs table), the claim text from `frontend/e2e/fixtures.mjs`, the
-sandbox limits from `README.md` and `backend/core/config.py`, the output contract from `README.md`,
-the job states from `backend/models/job.py`, and the stack from `README.md` and `docker-compose.yml`.
-The intro and outro histograms are computed from the semicircle density, not from app output; the intro header is the real math run (arXiv 1904.00397, math.PR, from `README.md`). The Monte Carlo points are drawn for the reel and are not output of the app.
+verdicts from [runs/README.md](../runs/README.md) (Real runs table), the claim text from `frontend/e2e/fixtures.mjs`, the
+sandbox limits from [security.md](../security.md) and `backend/core/config.py`, the output contract from [how-it-works.md](../how-it-works.md),
+the job states from `backend/models/job.py`, and the stack from the [README](../../README.md) and `docker-compose.yml`.
+The intro and outro histograms are computed from the semicircle density, not from app output; the intro header is the real math run (arXiv 1904.00397, math.PR, from [runs/README.md](../runs/README.md)). The Monte Carlo points are drawn for the reel and are not output of the app.
 
 
 ## First cut
