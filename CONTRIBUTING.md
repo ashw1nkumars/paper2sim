@@ -14,7 +14,7 @@ ways to help.
 - 📄 **Add an example** - a neat paper → simulation run for the gallery.
 
 Not sure where to start? Look at the **Roadmap** and **Extending paper2sim**
-sections in the [README](README.md), or open an issue to discuss.
+sections in the [development docs](docs/development.md), or open an issue to discuss.
 
 ## Development setup
 
@@ -69,7 +69,7 @@ Or use the Makefile: `make lint`, `make test`.
 - **Match the surrounding style** - the backend follows `ruff` (config in
   `backend/pyproject.toml`); the frontend uses strict TypeScript.
 - **Add tests** for new backend behavior where it makes sense.
-- **Update docs** - if you change config, the API, or behavior, update the README.
+- **Update docs** - if you change config, the API, or behavior, update the [docs](docs/README.md).
 - **Never commit secrets** - no API keys, tokens, or `.env` files. `.env` is gitignored.
 - **Be respectful** - see the [Code of Conduct](CODE_OF_CONDUCT.md).
 

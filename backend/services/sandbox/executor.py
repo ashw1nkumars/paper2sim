@@ -9,7 +9,7 @@ Isolation layers (defence in depth, best-effort for a local MVP):
 This still runs model-authored code with the worker's OS privileges. That is an
 acceptable trade-off for a locally-run personal project; production deployments
 should add a container-per-job / gVisor / seccomp layer and block network egress.
-See the README's Security section.
+See docs/security.md.
 """
 
 from __future__ import annotations

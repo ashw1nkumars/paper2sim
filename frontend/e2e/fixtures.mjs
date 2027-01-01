@@ -2,7 +2,7 @@
 //
 // Provenance:
 //  - RECORDED runs (math, physics, cs): paper title, arXiv id, provider and verdict come from the
-//    README table of recorded runs; the claim text is transcribed from the repo's recorded UI
+//    table of recorded runs in docs/runs/README.md; the claim text is transcribed from the repo's recorded UI
 //    screenshots of those runs; the figure is the real docs/runs/*.png. Fields the record does not
 //    state (timestamps, durations, code, logs, summary, plan) are left empty and the UI shows a dash.
 //  - MOCK run: the real output of the backend pipeline on the deterministic mock provider
